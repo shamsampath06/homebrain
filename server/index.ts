@@ -1,6 +1,7 @@
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import https from 'https';
+import zlib from 'zlib';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import mammoth from 'mammoth';
@@ -787,41 +788,69 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Helper: Stream-based text extractor for standard text PDFs without requiring external cloud API keys
+// Helper: Stream-based text extractor for standard & FlateDecode-compressed PDFs without external cloud keys
 const extractPdfTextFallback = (buffer: Buffer): string => {
   const binary = buffer.toString('latin1');
   const chunks: string[] = [];
   const isReadableChunk = (str: string): boolean => {
-    if (!str || str.length < 2) return false;
-    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-    return (printable.length / str.length) >= 0.7;
+    if (!str || str.length < 1) return false;
+    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+    return (printable.length / str.length) >= 0.65;
   };
 
-  const tjRegex = /\(([^)]+)\)\s*(?:Tj|'|")/g;
-  let m: RegExpExecArray | null;
-  while ((m = tjRegex.exec(binary)) !== null) {
-    if (m[1].length > 1 && isReadableChunk(m[1])) {
-      chunks.push(sanitizeTextForPostgres(m[1]));
+  const extractFromStreamText = (text: string) => {
+    const tjRegex = /\(([^)\\]*(?:\\.[^)\\]*)*)\)\s*(?:Tj|'|")/g;
+    let m: RegExpExecArray | null;
+    while ((m = tjRegex.exec(text)) !== null) {
+      const unescaped = m[1].replace(/\\([()\\])/g, '$1');
+      if (unescaped.trim().length >= 1 && isReadableChunk(unescaped)) {
+        chunks.push(sanitizeTextForPostgres(unescaped));
+      }
     }
-  }
-  const tjArray = /\[([^\]]+)\]\s*TJ/g;
-  while ((m = tjArray.exec(binary)) !== null) {
-    const inner = m[1];
-    const parenMatches = inner.match(/\(([^)]+)\)/g);
-    if (parenMatches) {
-      for (const p of parenMatches) {
-        const raw = p.slice(1, -1);
-        if (isReadableChunk(raw)) {
-          chunks.push(sanitizeTextForPostgres(raw));
+    const tjArray = /\[([^\]]+)\]\s*TJ/g;
+    while ((m = tjArray.exec(text)) !== null) {
+      const inner = m[1];
+      const parenMatches = inner.match(/\(([^)\\]*(?:\\.[^)\\]*)*)\)/g);
+      if (parenMatches) {
+        let joined = '';
+        for (const p of parenMatches) {
+          const raw = p.slice(1, -1).replace(/\\([()\\])/g, '$1');
+          joined += raw;
         }
+        if (joined.trim().length >= 1 && isReadableChunk(joined)) {
+          chunks.push(sanitizeTextForPostgres(joined));
+        }
+      }
+    }
+  };
+
+  // 1. Decompress FlateDecode / zlib streams (used by Chrome, Word, Google Docs, utility bills, certificates)
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = streamRegex.exec(binary)) !== null) {
+    const rawBytes = Buffer.from(sm[1], 'latin1');
+    try {
+      const inflated = zlib.inflateSync(rawBytes).toString('latin1');
+      extractFromStreamText(inflated);
+    } catch {
+      try {
+        const inflatedRaw = zlib.inflateRawSync(rawBytes).toString('latin1');
+        extractFromStreamText(inflatedRaw);
+      } catch {
+        extractFromStreamText(sm[1]);
       }
     }
   }
 
-  const combined = chunks.join(' ').replace(/\\([()\\])/g, '$1').replace(/\s+/g, ' ').trim();
+  // 2. Also scan top-level uncompressed PDF content
+  if (chunks.length === 0) {
+    extractFromStreamText(binary);
+  }
+
+  const combined = chunks.join(' ').replace(/\s+/g, ' ').trim();
   const sanitized = sanitizeTextForPostgres(combined);
-  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-  if (sanitized.length < 15 || (printableOverall.length / (sanitized.length || 1)) < 0.7) {
+  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+  if (sanitized.length < 10 || (printableOverall.length / (sanitized.length || 1)) < 0.65) {
     return '';
   }
   return sanitized;
@@ -1599,10 +1628,17 @@ app.post('/api/ai/query', authenticateUser, async (req: Request, res: Response):
     const normalizeClientDocuments = (arr: any[]) => arr.map((d: any) => ({
       ...d,
       file_type: d.file_type || d.fileType,
+      fileType: d.fileType || d.file_type,
       file_size: d.file_size || d.fileSize,
+      fileSize: d.fileSize || d.file_size,
       uploader_name: d.uploader_name || d.uploaderName,
+      uploaderName: d.uploaderName || d.uploader_name,
       upload_date: d.upload_date || d.uploadDate,
-      summary_content: d.summary_content || d.summaryContent
+      uploadDate: d.uploadDate || d.upload_date,
+      expiry_date: d.expiry_date || d.expiryDate,
+      expiryDate: d.expiryDate || d.expiry_date,
+      summary_content: d.summary_content || d.summaryContent,
+      summaryContent: d.summaryContent || d.summary_content
     }));
 
     // Sync client-provided state into shared fallback arrays ONLY when in Demo Mode / Demo Seeded state

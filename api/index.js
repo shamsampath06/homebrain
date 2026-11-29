@@ -1,5 +1,6 @@
 // server/index.ts
 import express from "express";
+import zlib from "zlib";
 import cors from "cors";
 import dotenv from "dotenv";
 import mammoth from "mammoth";
@@ -845,7 +846,8 @@ function classifyIntentAndExtractEntities(rawQuery) {
     intentName = "get_grocery_list";
     return { operation, module, intentName, entities, confidence: 0.9, rawQuery, normalizedQuery: clean };
   }
-  const isFinanceTopic = /\b(?:bill|bills|billl|electricity\s*bill|eb\s*bill|water\s*bill|internet\s*bill|wifi\s*bill|mobile\s*bill|house\s*bill|rent\s*bill|insurance\s*premium|school\s*fee|expense|expenses|petrol|fuel|salary|budget|income|spend|spent|spending|spendings|transaction|transactions|ledger|paid|payed|eletric|electic|eb\b)\b|₹/i.test(clean) && !/\b(?:remind\s+me|set\s+a\s+reminder|add\s+a\s+reminder|electricity\s+bill\s+reminder|meter\s+reading)\b/i.test(clean) || /^(?:add|spent|record|paid|payed|log)\s+(?:₹|rs\.?|inr\s*)?\s*\d+(?:[.,]\d+)?\s*(?:for|on|towards)?\s+/i.test(clean) || /\b(?:water|electricity|eletric|electic|eb|internet|gas|maintenance|house|rent)\s+billl?s?\s+(?:is\s+)?paid\b/i.test(clean) || /\bi\s+paid\b/i.test(clean) || /(?:i\s+)?(?:need\s+to|have\s+to|got\s+to|must|due\s+to)\s+pay\b/i.test(clean) || /\b(?:pending|unpaid)\s+bills?\b/i.test(clean) || /\b(?:recent\s+transactions|household\s+transactions|transaction\s+history)\b/i.test(clean) || /\b(?:how\s+much\s+(?:have\s+we|did\s+we|has\s+my\s+family|have\s+i|did\s+i|has\s+the\s+family)\s+(?:spent|spend)|total\s+spent|total\s+spending|total\s+expenses?|spending\s+in|spent\s+in)\b/i.test(clean) || clean.includes("eb bill paid nu mark pannunga") || clean.includes("en pending bills enna") || clean.includes("intha expense add pannunga");
+  const isDocumentBillLookup = (/\b(?:find|search|locate|open|view|download|summarize|summarise|summary|read|uploaded|in\s+(?:my\s+|the\s+)?vault|document|pdf|certificate|receipt\s+file)\b/i.test(clean) || /\b(?:on|in|from)\s+(?:my\s+|our\s+|the\s+)?(?:uploaded\s+)?[a-z\s]*bill\b/i.test(clean) || /\bwhat\s+is\s+(?:its|the)\s+(?:due\s+date|total\s+amount)\b/i.test(clean)) && !/\b(?:paid|payed|mark\s+.*\s+paid|add\s+a?\s*bill|record\s+a?\s*bill|pending\s+bills|unpaid\s+bills)\b/i.test(clean);
+  const isFinanceTopic = !isDocumentBillLookup && (/\b(?:bill|bills|billl|electricity\s*bill|eb\s*bill|water\s*bill|internet\s*bill|wifi\s*bill|mobile\s*bill|house\s*bill|rent\s*bill|insurance\s*premium|school\s*fee|expense|expenses|petrol|fuel|salary|budget|income|spend|spent|spending|spendings|transaction|transactions|ledger|paid|payed|eletric|electic|eb\b)\b|₹/i.test(clean) && !/\b(?:remind\s+me|set\s+a\s+reminder|add\s+a\s+reminder|electricity\s+bill\s+reminder|meter\s+reading)\b/i.test(clean) || /^(?:add|spent|record|paid|payed|log)\s+(?:₹|rs\.?|inr\s*)?\s*\d+(?:[.,]\d+)?\s*(?:for|on|towards)?\s+/i.test(clean) || /\b(?:water|electricity|eletric|electic|eb|internet|gas|maintenance|house|rent)\s+billl?s?\s+(?:is\s+)?paid\b/i.test(clean) || /\bi\s+paid\b/i.test(clean) || /(?:i\s+)?(?:need\s+to|have\s+to|got\s+to|must|due\s+to)\s+pay\b/i.test(clean) || /\b(?:pending|unpaid)\s+bills?\b/i.test(clean) || /\b(?:recent\s+transactions|household\s+transactions|transaction\s+history)\b/i.test(clean) || /\b(?:how\s+much\s+(?:have\s+we|did\s+we|has\s+my\s+family|have\s+i|did\s+i|has\s+the\s+family)\s+(?:spent|spend)|total\s+spent|total\s+spending|total\s+expenses?|spending\s+in|spent\s+in)\b/i.test(clean) || clean.includes("eb bill paid nu mark pannunga") || clean.includes("en pending bills enna") || clean.includes("intha expense add pannunga"));
   if (isFinanceTopic) {
     module = "finance";
     const isPaymentPattern = (/\b(?:paid|payed|settled|cleared)\b/i.test(clean) || /\bmark\s+(?:.*?\s+)?as\s+paid\b/i.test(clean) || clean.includes("nu mark pannunga") || /has\s+been\s+paid/i.test(clean) || /is\s+paid/i.test(clean)) && !/(?:need|have|got|must|due)\s+to\s+pay/i.test(clean);
@@ -1125,7 +1127,8 @@ function classifyIntentAndExtractEntities(rawQuery) {
     }
     return { operation, module, intentName, entities, confidence: 0.9, rawQuery, normalizedQuery: clean };
   }
-  const isDocTopic = /\b(?:aadhaar|aadhar|pan\s*card|\bpan\b|passport|licen[cs]e|dl\b|mark\s*sheets?|marksheet|10th|11th|12th|certificate|degree|diploma|voter|insurance\s*policy|bank\s*statement|property|document|documents|pdf|pdfs|vault|\bid\b|id\s*card|ids|college\s*id|school\s*id|student\s*id|employee\s*id|work\s*id|ration\s*card|report|reports|prescription\s*file|resume|biodata|slip|receipt|deed|agreement|record|records)\b/i.test(clean) || /\b(?:save|upload|store)\s+(?:this\s+)?(?:as\s+)?/i.test(clean) || /\bsave\s+to\s+vault\b/i.test(clean) || /\b(?:which|what)\s+category\s+does\b/i.test(clean) || /\bcategory\s+does\s+my\b/i.test(clean) || /\bbelong\s+to\b/i.test(clean) || /\bhow\s+many\s+documents\b/i.test(clean) || /\bcount\s+(?:my\s+|of\s+)?documents\b/i.test(clean) || /\bnames\s+and\s+upload\s+dates\b/i.test(clean) || /\buploaded\s+documents\b/i.test(clean) || /\b(?:remove|delete|erase|drop)\s+(?:the\s+|my\s+)?[a-zA-Z0-9_\s]+(?:\s+id|\s+card|\s+document|\s+marksheet|\s+mark\s*sheet|\s+certificate|\s+record|\s+pdf|\s+file|\s+slip|\s+report)\b/i.test(clean) || clean.includes("en aadhaar card eduthu kudu") || clean.includes("sham oda pan card irukka");
+  const isDocPronounFollowUp = /\b(?:its|it|that\s+(?:document|bill|file|pdf|certificate)|this\s+(?:document|bill|file|pdf|certificate))\b/i.test(clean) && /\b(?:due\s*date|total\s*amount|amount|payable|summarize|summarise|summary|expire|expires|expiry|expiration|valid\s+until|category|uploaded|details)\b/i.test(clean);
+  const isDocTopic = isDocumentBillLookup || isDocPronounFollowUp || /\b(?:aadhaar|aadhar|pan\s*card|\bpan\b|passport|licen[cs]e|dl\b|mark\s*sheets?|marksheet|10th|11th|12th|certificate|degree|diploma|voter|insurance\s*policy|bank\s*statement|property|document|documents|pdf|pdfs|vault|\bid\b|id\s*card|ids|college\s*id|school\s*id|student\s*id|employee\s*id|work\s*id|ration\s*card|report|reports|prescription\s*file|resume|biodata|slip|receipt|deed|agreement|record|records|invoice)\b/i.test(clean) || /\b(?:expire|expires|expiry|expiration|valid\s+(?:until|till|upto|through)|renewal\s+date)\b/i.test(clean) && !/\b(?:medicine|tablet|milk|grocery|groceries|food)\b/i.test(clean) || /\b(?:save|upload|store)\s+(?:this\s+)?(?:as\s+)?/i.test(clean) || /\bsave\s+to\s+vault\b/i.test(clean) || /\b(?:which|what)\s+category\s+does\b/i.test(clean) || /\bcategory\s+does\s+my\b/i.test(clean) || /\bbelong\s+to\b/i.test(clean) || /\bhow\s+many\s+documents\b/i.test(clean) || /\bcount\s+(?:my\s+|of\s+)?documents\b/i.test(clean) || /\bnames\s+and\s+upload\s+dates\b/i.test(clean) || /\buploaded\s+documents\b/i.test(clean) || /\b(?:remove|delete|erase|drop)\s+(?:the\s+|my\s+)?[a-zA-Z0-9_\s]+(?:\s+id|\s+card|\s+document|\s+marksheet|\s+mark\s*sheet|\s+certificate|\s+record|\s+pdf|\s+file|\s+slip|\s+report|\s+bill)\b/i.test(clean) || clean.includes("en aadhaar card eduthu kudu") || clean.includes("sham oda pan card irukka");
   if (isDocTopic) {
     module = "documents";
     if (/aadhaar|aadhar/i.test(clean)) entities.docType = "Aadhaar Card";
@@ -1134,6 +1137,10 @@ function classifyIntentAndExtractEntities(rawQuery) {
     else if (/passport/i.test(clean)) entities.docType = "Passport";
     else if (/mark\s*sheet|marksheet/i.test(clean)) entities.docType = "Marksheet";
     else if (/degree|diploma/i.test(clean)) entities.docType = "Degree Certificate";
+    else if (/certificate/i.test(clean)) entities.docType = "Certificate";
+    else if (/electricity\s*bill|eb\s*bill/i.test(clean)) entities.docType = "Electricity Bill";
+    else if (/water\s*bill/i.test(clean)) entities.docType = "Water Bill";
+    else if (/internet\s*bill|wifi\s*bill|broadband\s*bill/i.test(clean)) entities.docType = "Internet Bill";
     else if (/voter/i.test(clean)) entities.docType = "Voter ID";
     else if (/college\s*id|school\s*id|student\s*id|employee\s*id|\bid\s*card\b|\bid\b/i.test(clean)) entities.docType = "Identity Card";
     else if (/insurance/i.test(clean)) entities.docType = "Insurance Policy";
@@ -1168,10 +1175,20 @@ function classifyIntentAndExtractEntities(rawQuery) {
       }
       return { operation, module, intentName, entities, confidence: 0.96, rawQuery, normalizedQuery: clean };
     }
-    if (/summarize|read\s+this|search\s+for\s+a\s+word/i.test(clean)) {
+    if (/\b(?:summarize|summarise|summary|read\s+this|search\s+for\s+a\s+word|key\s+points)\b/i.test(clean)) {
       operation = "SUMMARIZE";
       intentName = "summarize_document";
-      return { operation, module, intentName, entities, confidence: 0.95, rawQuery, normalizedQuery: clean };
+      return { operation, module, intentName, entities, confidence: 0.96, rawQuery, normalizedQuery: clean };
+    }
+    if (/\b(?:expire|expires|expiry|expiration|valid\s+(?:until|till|upto|through)|renewal\s+date)\b/i.test(clean)) {
+      operation = "READ";
+      intentName = "query_document_expiry";
+      return { operation, module, intentName, entities, confidence: 0.97, rawQuery, normalizedQuery: clean };
+    }
+    if (/\b(?:total\s+amount|amount\s+and\s+due\s+date|due\s+date|bill\s+amount|amount\s+payable|net\s+payable)\b/i.test(clean) || isDocPronounFollowUp && /\b(?:amount|due\s*date|payable)\b/i.test(clean)) {
+      operation = "READ";
+      intentName = "extract_document_info";
+      return { operation, module, intentName, entities, confidence: 0.97, rawQuery, normalizedQuery: clean };
     }
     const renameMatch = clean.match(/^rename\s+(?:the\s+|my\s+)?(?:document\s+|file\s+)?(.+?)\s+(?:to|as|into)\s+(.+)$/i);
     if (renameMatch) {
@@ -4042,6 +4059,223 @@ ${lines}`;
         return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
       }
     }
+    const extractDocumentFields = (doc) => {
+      const combined = `${doc?.title || ""}
+${doc?.description || ""}
+${doc?.summary_content || doc?.summaryContent || ""}`;
+      const amtPatterns = [
+        /(?:total\s+amount|amount\s+payable|net\s+payable|amount\s+due|total\s+due|bill\s+amount|grand\s+total|total\s+payable|payable\s+amount)\s*[:=\-]?\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:total|amount)\s*[:=\-]\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:₹|rs\.?|inr|\$)\s*([\d,]+(?:\.\d{1,2})?)/i
+      ];
+      let amount = null;
+      for (const re of amtPatterns) {
+        const m = combined.match(re);
+        if (m && m[1]) {
+          const prefix = /\$/.test(m[0]) ? "$" : "\u20B9";
+          amount = `${prefix}${m[1]}`;
+          break;
+        }
+      }
+      const duePatterns = [
+        /(?:due\s+date|payment\s+due(?:\s+date)?|pay\s+by|last\s+date(?:\s+to\s+pay)?|bill\s+due|due\s+on)\s*[:=\-]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{1,2}\s+[A-Za-z]{3,9},?\s+[0-9]{4}|[A-Za-z]{3,9}\s+[0-9]{1,2},?\s+[0-9]{4})/i
+      ];
+      let dueDate = null;
+      for (const re of duePatterns) {
+        const m = combined.match(re);
+        if (m && m[1]) {
+          dueDate = m[1].trim();
+          break;
+        }
+      }
+      let expiryDate = doc?.expiryDate || doc?.expiry_date || null ? String(doc.expiryDate || doc.expiry_date) : null;
+      if (!expiryDate) {
+        const expPatterns = [
+          /(?:expiry\s+date|expiration\s+date|expires\s+on|expires|valid\s+until|valid\s+till|valid\s+upto|valid\s+up\s+to|valid\s+through|renewal\s+date)\s*[:=\-]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{1,2}\s+[A-Za-z]{3,9},?\s+[0-9]{4}|[A-Za-z]{3,9}\s+[0-9]{1,2},?\s+[0-9]{4})/i
+        ];
+        for (const re of expPatterns) {
+          const m = combined.match(re);
+          if (m && m[1]) {
+            expiryDate = m[1].trim();
+            break;
+          }
+        }
+      }
+      const refMatch = combined.match(/(?:consumer\s*(?:no|number|id)|account\s*(?:no|number|id)|bill\s*(?:no|number)|certificate\s*(?:no|number|id)|policy\s*(?:no|number))\s*[:=\-#]?\s*([A-Za-z0-9\-/]{4,30})/i);
+      const refNumber = refMatch ? refMatch[1].trim() : null;
+      return { amount, dueDate, expiryDate, refNumber };
+    };
+    const resolveDocFromHistory = () => {
+      if (!Array.isArray(conversationHistory) || conversationHistory.length === 0 || documents.length === 0) return null;
+      const recent = [...conversationHistory].reverse().slice(0, 6);
+      for (const msg of recent) {
+        const txt = String(msg?.text || msg?.content || "").toLowerCase();
+        if (!txt) continue;
+        const sortedDocs = [...documents].sort((a, b) => String(b.title || "").length - String(a.title || "").length);
+        for (const d of sortedDocs) {
+          const t = String(d.title || "").replace(/^\[demo\]\s*/i, "").trim().toLowerCase();
+          if (t.length >= 3 && txt.includes(t)) return d;
+        }
+        if (/electricity\s*bill|eb\s*bill/i.test(txt)) {
+          const hit = documents.find((d) => /electricity|eb\b|power/i.test(`${d.title} ${d.description} ${d.summary_content || d.summaryContent || ""}`));
+          if (hit) return hit;
+        }
+        if (/certificate/i.test(txt)) {
+          const hit = documents.find((d) => /certificate|cert\b|diploma|degree/i.test(`${d.title} ${d.description} ${d.summary_content || d.summaryContent || ""}`));
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    const findBestMatchingDocument = () => {
+      if (!Array.isArray(documents) || documents.length === 0) return null;
+      const usesPronoun = /\b(?:its|it|that\s+(?:document|bill|file|pdf|certificate)|this\s+(?:document|bill|file|pdf|certificate))\b/i.test(clean);
+      const normClean = clean.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+/g, " ").trim();
+      const stopWords = /^(fetch|get|show|find|search|locate|open|download|view|where|when|what|which|how|does|do|is|are|was|were|my|our|the|a|an|in|on|from|of|to|for|with|and|or|vault|document|doc|documents|file|uploaded|please|summarize|summarise|summary|total|amount|due|date|expire|expires|expiry|expiration|its|it|that|this|card|tell|me|about)$/i;
+      const queryWords = normClean.split(" ").filter((w) => w.length >= 2 && !stopWords.test(w));
+      if (usesPronoun && queryWords.length === 0) {
+        const fromHist = resolveDocFromHistory();
+        if (fromHist) return fromHist;
+      }
+      const person = entities.person;
+      const docType = entities.docType;
+      let bestDoc = null;
+      let bestScore = 0;
+      for (const d of documents) {
+        const title = String(d.title || "").toLowerCase();
+        const desc = String(d.description || "").toLowerCase();
+        const summary = String(d.summary_content || d.summaryContent || "").toLowerCase();
+        const uploader = String(d.uploader_name || d.uploaderName || "").toLowerCase();
+        const cat = String(d.category || "").toLowerCase();
+        const normTitle = title.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar");
+        const normAll = `${normTitle} ${desc} ${summary} ${uploader} ${cat}`.replace(/[-_.]/g, " ");
+        if (/\b10th\b/i.test(clean) && !/\b10th\b/i.test(normAll)) continue;
+        if (/\b11th\b/i.test(clean) && !/\b11th\b/i.test(normAll)) continue;
+        if (/\b12th\b/i.test(clean) && !/\b12th\b/i.test(normAll)) continue;
+        if (person && !normAll.includes(person.toLowerCase())) continue;
+        let score = 0;
+        if (queryWords.length > 0) {
+          let titleHits = 0;
+          let allHits = 0;
+          for (const w of queryWords) {
+            if (normTitle.includes(w)) titleHits++;
+            if (normAll.includes(w)) allHits++;
+          }
+          if (allHits === queryWords.length) {
+            score += 50 + titleHits * 20;
+          } else if (titleHits > 0) {
+            score += titleHits * 15;
+          } else if (allHits > 0) {
+            score += allHits * 8;
+          }
+        }
+        if (docType) {
+          const normDoc = docType.toLowerCase().replace(/\s+card$/i, "").trim();
+          if (normTitle.includes(normDoc)) score += 40;
+          else if (normAll.includes(normDoc)) score += 25;
+          else if (/electricity/i.test(normDoc) && /\beb\b|electricity|power/i.test(normAll)) score += 30;
+          else if (/certificate/i.test(normDoc) && /certificate|cert\b|diploma|degree/i.test(normAll)) score += 30;
+          else if (/marksheet/i.test(normDoc) && /marksheet|certificate/i.test(normAll)) score += 25;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestDoc = d;
+        }
+      }
+      if (bestDoc && bestScore > 0) return bestDoc;
+      return resolveDocFromHistory();
+    };
+    if (operation === "SUMMARIZE" || classification.intentName === "summarize_document") {
+      const matched = findBestMatchingDocument();
+      if (!matched) {
+        const reply2 = `I couldn't find a matching uploaded document in your Document Vault to summarize. Please upload the document first or check its title.`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+      const cleanDocTitle = String(matched.title || "Document").replace(/^\[demo\]\s*/i, "");
+      const fields = extractDocumentFields(matched);
+      const rawSummary = cleanDocumentSummary(matched.summary_content || matched.summaryContent || matched.description, cleanDocTitle, matched.category);
+      const uploadDate = matched.upload_date || matched.uploadDate || (matched.created_at ? String(matched.created_at).split("T")[0] : "Recent");
+      const uploader = matched.uploader_name || matched.uploaderName || "Family";
+      const highlights = [];
+      if (fields.amount) highlights.push(`\u2022 **Total Amount**: ${fields.amount}`);
+      if (fields.dueDate) highlights.push(`\u2022 **Due Date**: ${fields.dueDate}`);
+      if (fields.expiryDate) highlights.push(`\u2022 **Expiry Date**: ${fields.expiryDate}`);
+      if (fields.refNumber) highlights.push(`\u2022 **Reference / Account No.**: ${fields.refNumber}`);
+      const reply = `\u{1F4DD} **Summary of ${cleanDocTitle}**
+
+\u2022 **Category**: ${matched.category || "General"} (${matched.file_type || matched.fileType || "PDF"})
+\u2022 **Uploaded By**: ${uploader} on ${uploadDate}
+` + (highlights.length > 0 ? `${highlights.join("\n")}
+` : "") + `
+**Document Content Summary**:
+${rawSummary}`;
+      return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+    }
+    if (classification.intentName === "query_document_expiry") {
+      const matched = findBestMatchingDocument();
+      if (!matched) {
+        const reply = `I couldn't find a matching uploaded document or certificate in your Document Vault to check its expiry date.`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+      const cleanDocTitle = String(matched.title || "Document").replace(/^\[demo\]\s*/i, "");
+      const fields = extractDocumentFields(matched);
+      if (fields.expiryDate) {
+        let statusLine = "";
+        const parsed = new Date(fields.expiryDate);
+        if (!isNaN(parsed.getTime())) {
+          const days = Math.ceil((parsed.getTime() - Date.now()) / (1e3 * 60 * 60 * 24));
+          statusLine = days <= 0 ? `
+\u2022 **Status**: \u{1F6A8} Expired (${Math.abs(days)} days ago)` : `
+\u2022 **Status**: \u23F3 ${days} days remaining`;
+        }
+        const reply = `\u{1F4C5} **Expiry Date for ${cleanDocTitle}**:
+
+\u2022 **Expires On**: **${fields.expiryDate}**${statusLine}
+\u2022 **Category**: ${matched.category || "General"}`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      } else {
+        const reply = `\u{1F4C4} I found **${cleanDocTitle}** in your Document Vault, but no expiry date is currently recorded on it. You can edit the document metadata to add an expiry/renewal date.`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+    }
+    if (classification.intentName === "extract_document_info") {
+      const matched = findBestMatchingDocument();
+      if (matched) {
+        const cleanDocTitle = String(matched.title || "Document").replace(/^\[demo\]\s*/i, "");
+        const fields = extractDocumentFields(matched);
+        const asksAmount = /\b(?:amount|total|much|payable|cost)\b/i.test(clean);
+        const asksDue = /\b(?:due\s*date|due|pay\s*by|last\s*date)\b/i.test(clean);
+        const lines = [];
+        if ((asksAmount || !asksDue) && fields.amount) lines.push(`\u2022 **Total Amount**: **${fields.amount}**`);
+        if ((asksDue || !asksAmount) && fields.dueDate) lines.push(`\u2022 **Due Date**: **${fields.dueDate}**`);
+        if (fields.refNumber) lines.push(`\u2022 **Account / Reference**: ${fields.refNumber}`);
+        if (fields.expiryDate && !asksDue) lines.push(`\u2022 **Expiry Date**: ${fields.expiryDate}`);
+        if (lines.length > 0) {
+          const reply3 = `\u{1F50D} **Extracted Details from ${cleanDocTitle}**:
+
+${lines.join("\n")}`;
+          return { reply: reply3, text: reply3, actionsExecuted, sources: ["Document Vault"], handled: true };
+        }
+        const fallbackSummary = cleanDocumentSummary(matched.summary_content || matched.summaryContent || matched.description, cleanDocTitle, matched.category);
+        const reply2 = `\u{1F4C4} I found **${cleanDocTitle}** in your Document Vault, but couldn't detect a structured total amount or due date in the extracted text.
+
+\u{1F4DD} **Extracted Content**: ${fallbackSummary}`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+      const billHit = (bills || []).find(
+        (b) => /electricity|eb/i.test(clean) ? /electricity|eb|power/i.test(b.title || "") : true
+      );
+      if (billHit) {
+        const due = billHit.due_date || billHit.dueDate || "Not set";
+        const reply2 = `\u{1F4A1} No uploaded bill document was found in the Document Vault, but your **Bills Tracker** has **${billHit.title}**:
+
+\u2022 **Total Amount**: **\u20B9${billHit.amount}**
+\u2022 **Due Date**: **${due}**`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Bills Tracker"], handled: true };
+      }
+      const reply = `I couldn't find that uploaded bill in your Document Vault. Please upload the bill document first so I can extract its total amount and due date.`;
+      return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+    }
     if (operation === "READ") {
       const docType = entities.docType;
       const person = entities.person;
@@ -4157,39 +4391,7 @@ ${lines}`;
 ${lines}`;
         return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
       }
-      const cleanNorm = clean.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+/g, " ").trim();
-      const queryWords = cleanNorm.split(" ").filter(
-        (w) => w.length >= 2 && !/^(fetch|get|show|find|search|open|download|view|where|is|are|my|our|the|a|an|in|from|vault|document|doc|documents|file|please|card)$/i.test(w)
-      );
-      const matched = documents.find((d) => {
-        const title = (d.title || "").toLowerCase();
-        const desc = (d.description || "").toLowerCase();
-        const uploader = (d.uploader_name || d.uploaderName || "").toLowerCase();
-        const cat = (d.category || "").toLowerCase();
-        const rawT = `${title} ${desc} ${uploader} ${cat}`;
-        const normT = rawT.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+/g, " ").trim();
-        if (/\b10th\b/i.test(clean) && !/\b10th\b/i.test(normT)) return false;
-        if (/\b11th\b/i.test(clean) && !/\b11th\b/i.test(normT)) return false;
-        if (/\b12th\b/i.test(clean) && !/\b12th\b/i.test(normT)) return false;
-        if (person && !normT.includes(person.toLowerCase())) return false;
-        if (queryWords.length > 0 && queryWords.every((w) => normT.includes(w))) {
-          return true;
-        }
-        if (docType) {
-          const normDoc = docType.toLowerCase().replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+card$/i, "").trim();
-          const matchesDocType = normT.includes(normDoc) || /marksheet/i.test(normDoc) && /marksheet|certificate/i.test(normT) || /aadhaar/i.test(normDoc) && /aadhaar/i.test(normT) || /pan/i.test(normDoc) && /\bpan\b/i.test(normT) || /passport/i.test(normDoc) && /passport/i.test(normT) || /licen[cs]e|dl/i.test(normDoc) && /licen[cs]e|dl/i.test(normT);
-          const matchesPerson = person ? normT.includes(person.toLowerCase()) : true;
-          if (matchesDocType && matchesPerson) return true;
-        }
-        return false;
-      }) || documents.find((d) => {
-        const normTitle = (d.title || "").toLowerCase().replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet");
-        if (/\b11th\b/i.test(clean) && normTitle.includes("11th")) return true;
-        if (/\b10th\b/i.test(clean) && normTitle.includes("10th")) return true;
-        if (/\b12th\b/i.test(clean) && normTitle.includes("12th")) return true;
-        if (/marksheet|mark\s*sheet/i.test(clean) && /marksheet|certificate/i.test(normTitle)) return true;
-        return false;
-      });
+      const matched = findBestMatchingDocument();
       if (matched) {
         const cleanDocTitle = (matched.title || docType || "Document").replace(/^\[demo\]\s*/i, "");
         const personDisplay = person && !cleanDocTitle.toLowerCase().includes(person.toLowerCase()) ? `${person}'s ` : "";
@@ -4198,9 +4400,16 @@ ${lines}`;
         const fileType = matched.file_type || matched.fileType || "PDF";
         const fileSize = matched.file_size || matched.fileSize || "0.38 MB";
         const uploader = matched.uploader_name || matched.uploaderName || (person || user.name || "Family");
-        const reply = `${personDisplay}${cleanDocTitle} has been found in your Document Vault. Would you like to view or download it?
+        const fields = extractDocumentFields(matched);
+        const extraBits = [];
+        if (fields.amount) extraBits.push(`Amount: **${fields.amount}**`);
+        if (fields.dueDate) extraBits.push(`Due Date: **${fields.dueDate}**`);
+        if (fields.expiryDate) extraBits.push(`Expires: **${fields.expiryDate}**`);
+        const extraLine = extraBits.length > 0 ? `
+\u2022 **Key Details**: ${extraBits.join(" | ")}` : "";
+        const reply = `${personDisplay}**${cleanDocTitle}** has been found in your Document Vault. Would you like to view or download it?
 
-\u2022 **${cleanDocTitle}** (${matched.category || "General"}, ${fileType} - ${fileSize}): Uploaded by ${uploader}
+\u2022 **${cleanDocTitle}** (${matched.category || "General"}, ${fileType} - ${fileSize}): Uploaded by ${uploader}${extraLine}
 
 \u{1F4DD} **Summary**: ${cleanSummary}`;
         return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
@@ -4229,7 +4438,7 @@ function cleanDocumentSummary(rawSummary, title = "Document", category = "Genera
   const hasBinaryControl = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/.test(trimmed);
   const hasGarbledSequences = /[©ÿ®¬±µ¶¿À-ÿ]{2,}/.test(trimmed);
   const hasPdfHeader = /%PDF|stream|endstream|obj|endobj/i.test(trimmed);
-  const printableMatches = trimmed.match(/[a-zA-Z0-9\s.,!?:;'"()\/-]/g) || [];
+  const printableMatches = trimmed.match(/[a-zA-Z0-9\s.,!?:;'"()₹$€£@#%&+=\/-]/g) || [];
   const printableRatio = printableMatches.length / trimmed.length;
   if (hasBinaryControl || hasGarbledSequences || hasPdfHeader || printableRatio < 0.7) {
     return `Verified official ${category} record: ${title}`;
@@ -6218,34 +6427,58 @@ var extractPdfTextFallback = (buffer) => {
   const binary = buffer.toString("latin1");
   const chunks = [];
   const isReadableChunk = (str) => {
-    if (!str || str.length < 2) return false;
-    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-    return printable.length / str.length >= 0.7;
+    if (!str || str.length < 1) return false;
+    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+    return printable.length / str.length >= 0.65;
   };
-  const tjRegex = /\(([^)]+)\)\s*(?:Tj|'|")/g;
-  let m;
-  while ((m = tjRegex.exec(binary)) !== null) {
-    if (m[1].length > 1 && isReadableChunk(m[1])) {
-      chunks.push(sanitizeTextForPostgres(m[1]));
+  const extractFromStreamText = (text) => {
+    const tjRegex = /\(([^)\\]*(?:\\.[^)\\]*)*)\)\s*(?:Tj|'|")/g;
+    let m;
+    while ((m = tjRegex.exec(text)) !== null) {
+      const unescaped = m[1].replace(/\\([()\\])/g, "$1");
+      if (unescaped.trim().length >= 1 && isReadableChunk(unescaped)) {
+        chunks.push(sanitizeTextForPostgres(unescaped));
+      }
     }
-  }
-  const tjArray = /\[([^\]]+)\]\s*TJ/g;
-  while ((m = tjArray.exec(binary)) !== null) {
-    const inner = m[1];
-    const parenMatches = inner.match(/\(([^)]+)\)/g);
-    if (parenMatches) {
-      for (const p of parenMatches) {
-        const raw = p.slice(1, -1);
-        if (isReadableChunk(raw)) {
-          chunks.push(sanitizeTextForPostgres(raw));
+    const tjArray = /\[([^\]]+)\]\s*TJ/g;
+    while ((m = tjArray.exec(text)) !== null) {
+      const inner = m[1];
+      const parenMatches = inner.match(/\(([^)\\]*(?:\\.[^)\\]*)*)\)/g);
+      if (parenMatches) {
+        let joined = "";
+        for (const p of parenMatches) {
+          const raw = p.slice(1, -1).replace(/\\([()\\])/g, "$1");
+          joined += raw;
+        }
+        if (joined.trim().length >= 1 && isReadableChunk(joined)) {
+          chunks.push(sanitizeTextForPostgres(joined));
         }
       }
     }
+  };
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let sm;
+  while ((sm = streamRegex.exec(binary)) !== null) {
+    const rawBytes = Buffer.from(sm[1], "latin1");
+    try {
+      const inflated = zlib.inflateSync(rawBytes).toString("latin1");
+      extractFromStreamText(inflated);
+    } catch {
+      try {
+        const inflatedRaw = zlib.inflateRawSync(rawBytes).toString("latin1");
+        extractFromStreamText(inflatedRaw);
+      } catch {
+        extractFromStreamText(sm[1]);
+      }
+    }
   }
-  const combined = chunks.join(" ").replace(/\\([()\\])/g, "$1").replace(/\s+/g, " ").trim();
+  if (chunks.length === 0) {
+    extractFromStreamText(binary);
+  }
+  const combined = chunks.join(" ").replace(/\s+/g, " ").trim();
   const sanitized = sanitizeTextForPostgres(combined);
-  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-  if (sanitized.length < 15 || printableOverall.length / (sanitized.length || 1) < 0.7) {
+  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+  if (sanitized.length < 10 || printableOverall.length / (sanitized.length || 1) < 0.65) {
     return "";
   }
   return sanitized;
@@ -6963,10 +7196,17 @@ app.post("/api/ai/query", authenticateUser, async (req, res) => {
     const normalizeClientDocuments = (arr) => arr.map((d) => ({
       ...d,
       file_type: d.file_type || d.fileType,
+      fileType: d.fileType || d.file_type,
       file_size: d.file_size || d.fileSize,
+      fileSize: d.fileSize || d.file_size,
       uploader_name: d.uploader_name || d.uploaderName,
+      uploaderName: d.uploaderName || d.uploader_name,
       upload_date: d.upload_date || d.uploadDate,
-      summary_content: d.summary_content || d.summaryContent
+      uploadDate: d.uploadDate || d.upload_date,
+      expiry_date: d.expiry_date || d.expiryDate,
+      expiryDate: d.expiryDate || d.expiry_date,
+      summary_content: d.summary_content || d.summaryContent,
+      summaryContent: d.summaryContent || d.summary_content
     }));
     if (!isExplicitNonDemo && clientState && typeof clientState === "object") {
       if (Array.isArray(clientState.events) && clientState.events.length > 0) {

@@ -1091,7 +1091,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdByName: doc.createdByName || currentUser.name
     };
     setDocuments(prev => [newDoc, ...prev]);
-    void persist(() => insertRow('documents', currentUser.familyId, newDoc).then(() => undefined));
+    await persist(() => insertRow('documents', currentUser.familyId, newDoc).then(() => undefined));
   };
 
   const updateDocument = (id: string, updated: Partial<DocumentItem>) => {

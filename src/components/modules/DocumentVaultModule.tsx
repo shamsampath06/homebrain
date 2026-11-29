@@ -553,7 +553,7 @@ export const UploadDocumentModal: React.FC = () => {
               .replace(/\\u0000/g, '')
               .replace(/\u0000/g, '')
               .replace(/[\x00]/g, '')
-              .slice(0, 1000);
+              .slice(0, 4000);
           }
         }
       } catch (extractErr) {
