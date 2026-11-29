@@ -9,6 +9,7 @@ import { DashboardScreen } from './components/dashboard/DashboardScreen';
 import { AIChatScreen } from './components/ai/AIChatScreen';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { CommandPaletteModal } from './components/common/CommandPaletteModal';
+import { ReminderAlertWatcher } from './components/common/ReminderAlertWatcher';
 import { isSupabaseConfigured } from './lib/supabase';
 import { parseHash, buildHash } from './lib/navigation';
 
@@ -263,6 +264,9 @@ const AppContent: React.FC = () => {
 
       {/* Spotlight Command Palette (Ctrl+K / Cmd+K) */}
       <CommandPaletteModal />
+
+      {/* Live Real-Time Reminder Alert Watcher (Popup + Chime + Desktop Notification) */}
+      <ReminderAlertWatcher />
     </div>
   );
 };

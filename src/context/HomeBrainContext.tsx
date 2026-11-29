@@ -325,11 +325,11 @@ if (typeof window !== 'undefined') {
         'homebrain_family_cache_demo-family-kumar'
       ];
       keysToClear.forEach(k => {
-        try { localStorage.removeItem(k); } catch {}
+        try { localStorage.removeItem(k); } catch { }
       });
       localStorage.setItem(CLEAN_SLATE_KEY, 'done');
     }
-  } catch {}
+  } catch { }
 }
 
 const getInitialCachedData = <T,>(key: string): T[] => {
@@ -473,7 +473,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (rawCache) {
         cached = JSON.parse(rawCache) || {};
       }
-    } catch {}
+    } catch { }
 
     const demoSnapshot = demoEnabled ? getDemoFamilySnapshot() : null;
 
@@ -545,8 +545,8 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     // Ensure the current user is accurately represented in the household roster
-    const selfIdx = nextMembers.findIndex(m => 
-      (profile.email && m.email?.toLowerCase() === profile.email.toLowerCase()) || 
+    const selfIdx = nextMembers.findIndex(m =>
+      (profile.email && m.email?.toLowerCase() === profile.email.toLowerCase()) ||
       m.id === profile.id ||
       (m.name?.toLowerCase() === profile.name?.toLowerCase() && m.relation === profile.relation)
     );
@@ -941,7 +941,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           parsed.events = next;
           localStorage.setItem(`homebrain_family_cache_${currentUser.familyId}`, JSON.stringify(parsed));
         }
-      } catch {}
+      } catch { }
       return next;
     });
     void persist(() => insertRow('events', currentUser.familyId, newEvt).then(() => undefined));
@@ -981,7 +981,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           parsed.events = next;
           localStorage.setItem(`homebrain_family_cache_${currentUser.familyId}`, JSON.stringify(parsed));
         }
-      } catch {}
+      } catch { }
       return next;
     });
     void persist(() => updateRow('events', currentUser.familyId, id, {
@@ -1018,7 +1018,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             localStorage.setItem(`homebrain_family_cache_${currentUser.familyId}`, JSON.stringify(parsed));
           }
         }
-      } catch {}
+      } catch { }
       return next;
     });
     void persist(() => deleteRow('events', currentUser.familyId, id));
@@ -1364,7 +1364,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     const lastLocationAt = new Date().toISOString();
     const update = { address: location.address, latitude: location.latitude, longitude: location.longitude, accuracyMeters: location.accuracyMeters, lastLocationAt };
-    
+
     setEmergencySessions(prev => prev.map(session => session.id === emergencySession.id ? { ...session, ...update } : session));
     setEmergencyNotifications(prev => prev.map(notification => notification.sessionId === emergencySession.id ? { ...notification, ...update } : notification));
 
@@ -1550,12 +1550,12 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       prev.map((log, idx) =>
         idx === 0
           ? {
-              ...log,
-              status: 'Cancelled',
-              isResolved: true,
-              resolvedAt: new Date().toISOString(),
-              resolvedReason: reason
-            }
+            ...log,
+            status: 'Cancelled',
+            isResolved: true,
+            resolvedAt: new Date().toISOString(),
+            resolvedReason: reason
+          }
           : log
       )
     );
@@ -1816,7 +1816,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               parsed.events = freshEvents;
               localStorage.setItem(`homebrain_family_cache_${currentUser.familyId}`, JSON.stringify(parsed));
             }
-          } catch {}
+          } catch { }
         }
 
         if (data.allExpenses && Array.isArray(data.allExpenses)) {
@@ -1867,7 +1867,9 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             dateTime: r.date_time || r.dateTime || '',
             priority: r.priority || 'Medium',
             completed: Boolean(r.completed),
-            assignedMemberName: r.assigned_member_name || r.assignedMemberName || currentUser.name
+            assignedMemberName: r.assigned_member_name || r.assignedMemberName || currentUser.name,
+            eventId: r.eventId || r.event_id,
+            offsetMinutes: r.offsetMinutes ?? r.offset_minutes
           }));
           setReminders(freshReminders);
           try {
@@ -1877,7 +1879,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               parsed.reminders = freshReminders;
               localStorage.setItem(`homebrain_family_cache_${currentUser.familyId}`, JSON.stringify(parsed));
             }
-          } catch {}
+          } catch { }
         }
 
         if (data.allMedicines && Array.isArray(data.allMedicines)) {
@@ -2180,8 +2182,8 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       // 3. Bill Payment Intent (e.g. "this electricity bill has been paid")
       const billPaidMatch = (text || '').match(/(?:this\s+)?(.+?)\s+bill\s+(?:has\s+been\s+|is\s+|was\s+)?paid/i) ||
-                            (text || '').match(/paid\s+(?:the\s+)?(.+?)(?:\s+bill)?$/i) ||
-                            (text || '').match(/mark\s+(?:the\s+)?(.+?)\s+bill\s+as\s+paid/i);
+        (text || '').match(/paid\s+(?:the\s+)?(.+?)(?:\s+bill)?$/i) ||
+        (text || '').match(/mark\s+(?:the\s+)?(.+?)\s+bill\s+as\s+paid/i);
       if (billPaidMatch) {
         const billKey = billPaidMatch[1].trim().toLowerCase();
         const matchedBill = bills.find(b => !b.isPaid && (
@@ -2215,8 +2217,8 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       // 3.2. Direct Expense Creation Intent (e.g. "add ₹500 food expense", "spent 200 on petrol", "add ₹1,000 for petrol")
       const expenseMatch = (text || '').match(/(?:add|spent|log|record)\s+(?:expense\s+)?(?:of\s+)?(?:₹|rs\.?|inr)?\s*(\d+(?:[.,]\d+)?)\s+(?:for|on)\s+(.+)/i) ||
-                           (text || '').match(/(?:spent|paid)\s+(?:₹|rs\.?|inr)?\s*(\d+(?:[.,]\d+)?)\s+(?:for|on)\s+(.+)/i) ||
-                           (text || '').match(/^add\s+(?:₹|rs\.?|inr)?\s*(\d+(?:[.,]\d+)?)\s+(?:for|on)\s+(.+)/i);
+        (text || '').match(/(?:spent|paid)\s+(?:₹|rs\.?|inr)?\s*(\d+(?:[.,]\d+)?)\s+(?:for|on)\s+(.+)/i) ||
+        (text || '').match(/^add\s+(?:₹|rs\.?|inr)?\s*(\d+(?:[.,]\d+)?)\s+(?:for|on)\s+(.+)/i);
       if (expenseMatch) {
         const amount = parseFloat(expenseMatch[1].replace(/,/g, ''));
         const rawTitle = expenseMatch[2].trim().replace(/\s*expense$/i, '');
@@ -2621,8 +2623,8 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             `The requested document (${missingFormatted}) is **not available** in your Family Document Vault.\n\n` +
             (documents.length > 0
               ? `📁 **Currently Stored in Vault (${documents.length} file${documents.length === 1 ? '' : 's'})**:\n` +
-                documents.map(d => `• **${d.title.replace('[DEMO] ', '')}** (${d.category}, ${d.fileType} - ${d.fileSize})`).join('\n') +
-                `\n\n*(Tip: You can upload your ${missingItems.join('/') || 'document'} anytime in the Document Vault module).*`
+              documents.map(d => `• **${d.title.replace('[DEMO] ', '')}** (${d.category}, ${d.fileType} - ${d.fileSize})`).join('\n') +
+              `\n\n*(Tip: You can upload your ${missingItems.join('/') || 'document'} anytime in the Document Vault module).*`
               : `*(No documents have been uploaded to your family vault yet).*`
             );
         } else if (matchedDocs.length > 0) {

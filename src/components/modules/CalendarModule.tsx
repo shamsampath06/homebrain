@@ -411,7 +411,7 @@ export const CalendarScreen: React.FC = () => {
 };
 
 export const AddEventModal: React.FC = () => {
-  const { addEvent, updateEvent, events, selectedItemId, activeSubScreen, setActiveSubScreen, familyMembers, currentUser } = useHomeBrain();
+  const { addEvent, updateEvent, addReminder, updateReminder, reminders, events, selectedItemId, activeSubScreen, setActiveSubScreen, familyMembers, currentUser } = useHomeBrain();
   const existing = events.find(event => event.id === selectedItemId);
   const editing = activeSubScreen === 'edit-event' && Boolean(existing);
 
@@ -423,6 +423,7 @@ export const AddEventModal: React.FC = () => {
   const [description, setDescription] = useState(existing?.description || '');
   const [location, setLocation] = useState(existing?.location || '');
   const [recurring, setRecurring] = useState<'None' | 'Daily' | 'Weekly' | 'Monthly' | 'Yearly'>(existing?.recurring || 'None');
+  const [reminderMinutesBefore, setReminderMinutesBefore] = useState<number>(existing?.reminderMinutesBefore ?? 5);
   const [isPersonal, setIsPersonal] = useState(existing?.isPersonal || false);
 
   // Multi-member selection
@@ -476,7 +477,8 @@ export const AddEventModal: React.FC = () => {
       description,
       location,
       membersInvolved: finalMembers,
-      reminder: true,
+      reminder: reminderMinutesBefore >= 0,
+      reminderMinutesBefore: reminderMinutesBefore > 0 ? reminderMinutesBefore : undefined,
       recurring,
       isPersonal,
       userId: currentUser.id,
@@ -499,8 +501,51 @@ export const AddEventModal: React.FC = () => {
       ]
     };
 
-    if (editing && existing) updateEvent(existing.id, payload);
-    else addEvent(payload as any);
+    if (editing && existing) {
+      updateEvent(existing.id, payload);
+      if (reminderMinutesBefore > 0) {
+        const [y, mo, d] = date.split('-').map(Number);
+        const [hh, mm] = (time || '10:00').split(':').map(Number);
+        const dt = new Date(y, (mo || 1) - 1, d || 1, hh || 10, mm || 0, 0);
+        dt.setMinutes(dt.getMinutes() - reminderMinutesBefore);
+        const triggerDT = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+        const label = reminderMinutesBefore >= 1440 ? `${Math.round(reminderMinutesBefore / 1440)} day(s)` : reminderMinutesBefore >= 60 && reminderMinutesBefore % 60 === 0 ? `${reminderMinutesBefore / 60} hour(s)` : `${reminderMinutesBefore} minutes`;
+        const linked = reminders.find(r => r.eventId === existing.id);
+        if (linked) {
+          updateReminder(linked.id, { title: `Reminder (${label} before): ${title}`, dateTime: triggerDT, offsetMinutes: reminderMinutesBefore, completed: false });
+        } else {
+          addReminder({
+            title: `Reminder (${label} before): ${title}`,
+            category: 'Event Reminder',
+            dateTime: triggerDT,
+            priority: priority === 'Urgent' || priority === 'High' ? 'High' : 'Medium',
+            completed: false,
+            assignedMemberName: currentUser.name || 'Family',
+            eventId: existing.id,
+            offsetMinutes: reminderMinutesBefore
+          });
+        }
+      }
+    } else {
+      addEvent(payload as any);
+      if (reminderMinutesBefore > 0) {
+        const [y, mo, d] = date.split('-').map(Number);
+        const [hh, mm] = (time || '10:00').split(':').map(Number);
+        const dt = new Date(y, (mo || 1) - 1, d || 1, hh || 10, mm || 0, 0);
+        dt.setMinutes(dt.getMinutes() - reminderMinutesBefore);
+        const triggerDT = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+        const label = reminderMinutesBefore >= 1440 ? `${Math.round(reminderMinutesBefore / 1440)} day(s)` : reminderMinutesBefore >= 60 && reminderMinutesBefore % 60 === 0 ? `${reminderMinutesBefore / 60} hour(s)` : `${reminderMinutesBefore} minutes`;
+        addReminder({
+          title: `Reminder (${label} before): ${title}`,
+          category: 'Event Reminder',
+          dateTime: triggerDT,
+          priority: priority === 'Urgent' || priority === 'High' ? 'High' : 'Medium',
+          completed: false,
+          assignedMemberName: currentUser.name || 'Family',
+          offsetMinutes: reminderMinutesBefore
+        });
+      }
+    }
 
     setActiveSubScreen('calendar');
   };
@@ -622,6 +667,23 @@ export const AddEventModal: React.FC = () => {
                 <option value="Yearly">Yearly</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">🔔 Reminder Alert</label>
+            <select
+              value={reminderMinutesBefore}
+              onChange={e => setReminderMinutesBefore(Number(e.target.value))}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
+            >
+              <option value={0}>No popup alert</option>
+              <option value={5}>5 minutes before event</option>
+              <option value={10}>10 minutes before event</option>
+              <option value={15}>15 minutes before event</option>
+              <option value={30}>30 minutes before event</option>
+              <option value={60}>1 hour before event</option>
+              <option value={1440}>1 day before event</option>
+            </select>
           </div>
 
           {/* Assigned Members Selection */}

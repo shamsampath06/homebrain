@@ -69,11 +69,13 @@ export interface FamilyEvent {
 export interface ReminderItem {
   id: string;
   title: string;
-  category: 'Birthday' | 'Medicine' | 'Appointment' | 'Bill' | 'Grocery' | 'General';
+  category: 'Birthday' | 'Medicine' | 'Appointment' | 'Bill' | 'Grocery' | 'General' | 'Event Reminder' | 'Reminder' | 'Task';
   dateTime: string;
   priority: 'High' | 'Medium' | 'Low';
   completed: boolean;
   assignedMemberName: string;
+  eventId?: string;
+  offsetMinutes?: number;
   isPersonal?: boolean;
   userId?: string;
   createdByName?: string;

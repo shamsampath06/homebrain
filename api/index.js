@@ -5544,6 +5544,46 @@ var insertFamilyData = async (table, payload, token) => {
   }
   return generated;
 };
+function syncLinkedEventReminders(household, eventId, action, updatedEvent, previousTitle) {
+  if (!household || !Array.isArray(household.reminders)) return;
+  const rems = household.reminders;
+  if (action === "delete") {
+    for (let i = rems.length - 1; i >= 0; i--) {
+      const r = rems[i];
+      const matchesId = r?.eventId === eventId || r?.event_id === eventId;
+      const matchesTitle = previousTitle && r?.category === "Event Reminder" && String(r?.title || "").toLowerCase().endsWith(`: ${previousTitle.toLowerCase()}`);
+      if (matchesId || matchesTitle) {
+        if (r?.id) deletedItemIds.add(r.id);
+        rems.splice(i, 1);
+      }
+    }
+    return;
+  }
+  if (action === "update" && updatedEvent && updatedEvent.date && updatedEvent.time) {
+    const newTitle = String(updatedEvent.title || "Event").replace(/\[DEMO\]\s*/g, "");
+    for (const r of rems) {
+      const matchesId = r?.eventId === eventId || r?.event_id === eventId;
+      const matchesTitle = previousTitle && r?.category === "Event Reminder" && String(r?.title || "").toLowerCase().endsWith(`: ${previousTitle.toLowerCase()}`);
+      if (matchesId || matchesTitle) {
+        const offsetMins = Number(r.offsetMinutes ?? r.offset_minutes ?? updatedEvent.reminderMinutesBefore ?? 0);
+        if (offsetMins > 0) {
+          const [y, mo, d] = String(updatedEvent.date).split("-").map(Number);
+          const [hh, mm] = String(updatedEvent.time).split(":").map(Number);
+          const dt = new Date(Date.UTC(y || 2026, (mo || 1) - 1, d || 1, isNaN(hh) ? 10 : hh, isNaN(mm) ? 0 : mm, 0));
+          dt.setUTCMinutes(dt.getUTCMinutes() - offsetMins);
+          const outDate = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+          const outTime = `${String(dt.getUTCHours()).padStart(2, "0")}:${String(dt.getUTCMinutes()).padStart(2, "0")}`;
+          const newDateTime = `${outDate} ${outTime}`;
+          const offsetLabel = offsetMins >= 1440 ? `${Math.round(offsetMins / 1440)} day(s)` : offsetMins >= 60 && offsetMins % 60 === 0 ? `${offsetMins / 60} hour(s)` : `${offsetMins} minutes`;
+          r.dateTime = newDateTime;
+          r.date_time = newDateTime;
+          r.title = `Reminder (${offsetLabel} before): ${newTitle}`;
+          r.completed = false;
+        }
+      }
+    }
+  }
+}
 var updateFamilyData = async (table, id, payload, token) => {
   await syncFromCloudStore(true, true);
   const cleanPayload = sanitizePayloadForPostgres(payload);
@@ -5556,7 +5596,9 @@ var updateFamilyData = async (table, id, payload, token) => {
       const arr = household[normTable];
       const idx = arr.findIndex((x) => x.id === id);
       if (idx >= 0) {
+        const prevTitle = arr[idx]?.title;
         arr[idx] = { ...arr[idx], ...cleanPayload };
+        if (normTable === "events") syncLinkedEventReminders(household, id, "update", arr[idx], prevTitle);
         updatedInHousehold = true;
       }
     }
@@ -5567,7 +5609,9 @@ var updateFamilyData = async (table, id, payload, token) => {
         const arr = h[normTable];
         const idx = arr.findIndex((x) => x.id === id);
         if (idx >= 0) {
+          const prevTitle = arr[idx]?.title;
           arr[idx] = { ...arr[idx], ...cleanPayload };
+          if (normTable === "events") syncLinkedEventReminders(h, id, "update", arr[idx], prevTitle);
           updatedInHousehold = true;
           break;
         }
@@ -5642,7 +5686,9 @@ var deleteFamilyData = async (table, id, token) => {
       const arr = h[normTable];
       const idx = arr.findIndex((x) => x.id === id);
       if (idx >= 0) {
+        const removedTitle = arr[idx]?.title;
         arr.splice(idx, 1);
+        if (normTable === "events") syncLinkedEventReminders(h, id, "delete", void 0, removedTitle);
       }
     }
   }
@@ -6524,6 +6570,7 @@ app.post("/api/family/item", authenticateUser, async (req, res) => {
         item.rsvps = { ...existingEv.rsvps, ...item.rsvps || {} };
       }
       targetArray[existingIdx] = { ...existingEv, ...item };
+      syncLinkedEventReminders(household, existingEv.id, "update", targetArray[existingIdx], existingEv.title);
     } else {
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
       item.userId = item.userId || user.id;
@@ -6601,7 +6648,9 @@ app.delete("/api/family/item", authenticateUser, async (req, res) => {
   if (targetArray) {
     const idx = targetArray.findIndex((x) => x.id === id);
     if (idx >= 0) {
+      const removedTitle = targetArray[idx]?.title;
       targetArray.splice(idx, 1);
+      if (normTable === "events") syncLinkedEventReminders(household, id, "delete", void 0, removedTitle);
     }
   }
   const savedDelete = await syncToCloudStore();
