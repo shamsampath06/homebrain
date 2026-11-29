@@ -1,3 +1,4 @@
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import {
   BillItem,
   DocumentItem,
@@ -40,10 +41,23 @@ const snakify = (value: unknown): unknown => {
   );
 };
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+export const supabaseClient: SupabaseClient | null = isSupabaseConfigured && supabaseUrl && supabaseAnonKey
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false
+      },
+      realtime: {
+        params: { eventsPerSecond: 10 }
+      }
+    })
+  : null;
 
 const APP_STORAGE_VERSION = 'hb_v7_clean_purge';
 if (typeof window !== 'undefined') {
@@ -68,11 +82,15 @@ interface StoredSession {
   currentSession?: StoredSession;
 }
 
+const isRealJwtToken = (token?: string | null): boolean =>
+  Boolean(token && token.split('.').length === 3 && !token.startsWith('hb-sess-') && !token.startsWith('sb_'));
+
 const readStoredSession = (): StoredSession | null => {
   if (typeof window === 'undefined') return null;
   const hbToken = localStorage.getItem('homebrain_session_token');
+  const hbRefresh = localStorage.getItem('homebrain_refresh_token') || undefined;
   if (hbToken) {
-    return { access_token: hbToken };
+    return { access_token: hbToken, refresh_token: hbRefresh };
   }
   if (!supabaseUrl) return null;
   try {
@@ -86,17 +104,33 @@ const readStoredSession = (): StoredSession | null => {
   }
 };
 
-export const getAccessToken = () => readStoredSession()?.access_token || supabaseAnonKey || '';
+export const getAccessToken = () => readStoredSession()?.access_token || '';
 export const hasAuthenticatedJwt = (): boolean => {
   const token = readStoredSession()?.access_token;
-  return Boolean(token && token !== supabaseAnonKey && token !== 'demo-token');
+  return Boolean(token && token !== supabaseAnonKey && token !== 'demo-token' && !token.startsWith('sb_'));
 };
 const getStoredSession = (): StoredSession | null => readStoredSession();
+
+const syncClientSdkAuth = (session: { access_token?: string; refresh_token?: string }) => {
+  if (!supabaseClient || !session.access_token || !isRealJwtToken(session.access_token)) return;
+  try {
+    void supabaseClient.realtime.setAuth(session.access_token);
+    if (session.refresh_token) {
+      void supabaseClient.auth.setSession({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token
+      });
+    }
+  } catch { }
+};
 
 const storeSession = (session: { access_token?: string; refresh_token?: string }) => {
   if (typeof window !== 'undefined') {
     if (session.access_token) {
       localStorage.setItem('homebrain_session_token', session.access_token);
+    }
+    if (session.refresh_token) {
+      localStorage.setItem('homebrain_refresh_token', session.refresh_token);
     }
     if (supabaseUrl) {
       try {
@@ -105,11 +139,13 @@ const storeSession = (session: { access_token?: string; refresh_token?: string }
       } catch { }
     }
   }
+  syncClientSdkAuth(session);
 };
 
 export const clearStoredSession = (): void => {
   if (typeof window !== 'undefined') {
     localStorage.removeItem('homebrain_session_token');
+    localStorage.removeItem('homebrain_refresh_token');
     localStorage.removeItem('homebrain_active_user');
     if (supabaseUrl) {
       try {
@@ -118,14 +154,23 @@ export const clearStoredSession = (): void => {
       } catch { }
     }
   }
+  if (supabaseClient) {
+    void supabaseClient.auth.signOut().catch(() => {});
+  }
 };
 
-const headers = () => ({
-  apikey: supabaseAnonKey || '',
-  Authorization: 'Bearer ' + getAccessToken(),
-  'Content-Type': 'application/json',
-  Prefer: 'return=representation'
-});
+const headers = (): Record<string, string> => {
+  const token = getAccessToken();
+  const h: Record<string, string> = {
+    apikey: supabaseAnonKey || '',
+    'Content-Type': 'application/json',
+    Prefer: 'return=representation'
+  };
+  if (isRealJwtToken(token)) {
+    h.Authorization = `Bearer ${token}`;
+  }
+  return h;
+};
 
 const request = async <T>(
   path: string,
@@ -438,7 +483,7 @@ export const signInWithPassword = async (email: string, password: string): Promi
     if (res.ok) {
       const data = await res.json();
       if (data.token) {
-        storeSession({ access_token: data.token });
+        storeSession({ access_token: data.token, refresh_token: data.refresh_token });
       }
       const userProfile: User = {
         id: data.user.id,
@@ -559,7 +604,7 @@ export const signUpWithPassword = async (
     if (res.ok) {
       const data = await res.json();
       if (data.token) {
-        storeSession({ access_token: data.token });
+        storeSession({ access_token: data.token, refresh_token: data.refresh_token });
       }
       const userProfile: User = {
         id: data.user.id,
@@ -644,7 +689,7 @@ export const signInWithGoogleAccount = async (options: {
 
   const data = await res.json();
   if (data.token) {
-    storeSession({ access_token: data.token });
+    storeSession({ access_token: data.token, refresh_token: data.refresh_token });
   }
   const userProfile: User = {
     id: data.user.id,
@@ -856,289 +901,192 @@ const readOptional = async <T>(table: string, familyId: string): Promise<T[]> =>
   }
 };
 
+const REALTIME_TABLES = [
+  'family_members',
+  'events',
+  'reminders',
+  'documents',
+  'groceries',
+  'grocery_history',
+  'medicines',
+  'medicine_logs',
+  'expenses',
+  'bills',
+  'family_knowledge',
+  'knowledge_files',
+  'family_memories',
+  'emergency_contacts',
+  'emergency_logs',
+  'emergency_sessions',
+  'emergency_notifications'
+] as const;
+
+/**
+ * Subscribe to Supabase Realtime postgres_changes for a specific household.
+ * Replaces continuous 5s/6s polling with instant WebSocket push notifications.
+ */
+export const subscribeToFamilyRealtime = (
+  familyId: string,
+  onRemoteChange: (table: string) => void
+): (() => void) => {
+  const cleanFamId = ensureValidUUID(familyId);
+  if (!supabaseClient || !cleanFamId || cleanFamId === '00000000-0000-4000-8000-000000000000') {
+    return () => {};
+  }
+
+  let cancelled = false;
+  let activeChannel: RealtimeChannel | null = null;
+
+  const init = async () => {
+    const stored = getStoredSession();
+    if (stored?.access_token && isRealJwtToken(stored.access_token)) {
+      if (stored.refresh_token) {
+        try {
+          await supabaseClient.auth.setSession({
+            access_token: stored.access_token,
+            refresh_token: stored.refresh_token
+          });
+        } catch { }
+      }
+      await supabaseClient.realtime.setAuth(stored.access_token);
+    }
+
+    if (cancelled) return;
+
+    let channel: RealtimeChannel = supabaseClient.channel(`homebrain-family-${cleanFamId}-${Date.now()}`);
+    for (const tbl of REALTIME_TABLES) {
+      channel = channel.on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: tbl,
+          filter: `family_id=eq.${cleanFamId}`
+        },
+        () => {
+          onRemoteChange(tbl);
+        }
+      );
+    }
+
+    activeChannel = channel;
+    channel.subscribe((status) => {
+      if (status === 'CHANNEL_ERROR') {
+        console.warn('[HomeBrain Realtime] Channel error; will recover on next reconnect or tab focus.');
+      }
+    });
+  };
+
+  void init();
+
+  return () => {
+    cancelled = true;
+    if (activeChannel) {
+      try {
+        void supabaseClient.removeChannel(activeChannel);
+      } catch { }
+    }
+  };
+};
+
 export const loadFamilyData = async (profile: User): Promise<SupabaseFamilyData> => {
   const familyId = ensureValidUUID(profile?.familyId);
   const token = getAccessToken();
-  const isHbSession = Boolean(token && token.startsWith('hb-sess-'));
 
   if (!hasAuthenticatedJwt() || familyId === '00000000-0000-4000-8000-000000000000') {
     return { ...emptyData(), user: profile };
   }
 
-  try {
-    // If authenticated via HomeBrain backend session, fetch directly from cloud sync and hub in parallel (50ms)
-    // avoiding 17 unneeded Supabase table queries that slow down page load
-    if (isHbSession) {
-      let remoteInviteCode = profile.inviteCode || 'HB-JBZKW5';
-      let remoteFamilyName = profile.familyName || 'Family Household';
-      let remoteFamilyId = profile.familyId || '3a131e95-0000-4000-8000-3a131e953a13';
-      let mergedMembers: FamilyMember[] = [];
+  // Ensure Supabase Realtime / Storage SDK has latest JWT synced
+  const stored = getStoredSession();
+  if (stored?.access_token && isRealJwtToken(stored.access_token)) {
+    syncClientSdkAuth(stored);
+  }
 
-      const syncRes = await fetch('/api/family/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          familyId,
-          inviteCode: remoteInviteCode
-        })
-      }).catch(() => null);
+  let remoteInviteCode = profile.inviteCode || 'HB-JBZKW5';
+  let remoteFamilyName = profile.familyName || 'Family Household';
+  let remoteFamilyId = profile.familyId || '3a131e95-0000-4000-8000-3a131e953a13';
 
-      let syncGroceries: GroceryItem[] = [];
-      let syncExpenses: ExpenseItem[] = [];
-      let syncBills: BillItem[] = [];
-      let syncEvents: FamilyEvent[] = [];
-      let syncReminders: ReminderItem[] = [];
-      let syncDocuments: DocumentItem[] = [];
-      let syncMemories: FamilyMemory[] = [];
-      let syncMedicines: MedicineItem[] = [];
-      let syncKnowledgeList: FamilyKnowledge[] = [];
+  let syncRes = await fetch('/api/family/sync', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      familyId,
+      inviteCode: remoteInviteCode
+    })
+  });
 
-      if (!syncRes || !syncRes.ok) {
-        throw new Error(`Cloud sync temporarily unavailable (${syncRes?.status || 'network'})`);
-      }
-
-      if (syncRes && syncRes.ok) {
-        try {
-          const syncData = await syncRes.json();
-          if (syncData?.inviteCode) remoteInviteCode = syncData.inviteCode;
-          if (syncData?.familyName) remoteFamilyName = syncData.familyName;
-          if (syncData?.familyId) remoteFamilyId = syncData.familyId;
-          if (syncData.members && Array.isArray(syncData.members)) {
-            const syncMemberList: FamilyMember[] = syncData.members.map((m: any) => ({
-              id: m.id || m.userId || ensureValidUUID(m.email),
-              name: m.name || 'Family Member',
-              relation: m.relation || 'Member',
-              role: m.role || 'Member',
-              avatar: m.avatar || '👨‍💼',
-              phone: m.phone || '',
-              email: m.email || ''
-            }));
-            mergedMembers = dedupeMembers([...mergedMembers, ...syncMemberList]);
-          }
-          if (Array.isArray(syncData.groceries)) syncGroceries = syncData.groceries;
-          if (Array.isArray(syncData.expenses)) syncExpenses = syncData.expenses;
-          if (Array.isArray(syncData.events)) syncEvents = syncData.events;
-          if (Array.isArray(syncData.reminders)) syncReminders = syncData.reminders;
-          if (Array.isArray(syncData.bills)) syncBills = syncData.bills;
-          if (Array.isArray(syncData.documents)) syncDocuments = syncData.documents;
-          if (Array.isArray(syncData.memories)) syncMemories = syncData.memories;
-          if (Array.isArray(syncData.medicines)) syncMedicines = syncData.medicines;
-          if (Array.isArray(syncData.knowledgeList)) syncKnowledgeList = syncData.knowledgeList;
-        } catch {
-          throw new Error('Invalid cloud sync payload');
-        }
-      }
-
-      return {
-        user: {
-          ...profile,
-          inviteCode: remoteInviteCode,
-          familyName: remoteFamilyName,
-          familyId: remoteFamilyId
-        },
-        inviteCode: remoteInviteCode,
-        familyName: remoteFamilyName,
-        familyId: remoteFamilyId,
-        familyMembers: dedupeMembers(mergedMembers),
-        events: reconcileWithPending('events', syncEvents),
-        reminders: reconcileWithPending('reminders', syncReminders),
-        documents: reconcileWithPending('documents', syncDocuments),
-        groceries: reconcileWithPending('groceries', syncGroceries),
-        groceryHistory: [],
-        medicines: reconcileWithPending('medicines', syncMedicines),
-        medicineLogs: [],
-        expenses: reconcileWithPending('expenses', syncExpenses),
-        bills: reconcileWithPending('bills', syncBills),
-        knowledgeList: reconcileWithPending('knowledgeList', syncKnowledgeList),
-        knowledgeFiles: [],
-        emergencyContacts: [],
-        emergencyLogs: [],
-        emergencySessions: [],
-        emergencyNotifications: [],
-        memories: reconcileWithPending('memories', syncMemories)
-      };
-    }
-
-    const [
-      familyMembers,
-      events,
-      reminders,
-      documents,
-      groceries,
-      groceryHistory,
-      medicines,
-      medicineLogs,
-      expenses,
-      bills,
-      knowledgeList,
-      knowledgeFiles,
-      emergencyContacts,
-      emergencyLogs,
-      emergencySessions,
-      emergencyNotifications,
-      memories
-    ] = await Promise.all([
-      readOptional<FamilyMember>('family_members', familyId),
-      readOptional<FamilyEvent>('events', familyId),
-      readOptional<ReminderItem>('reminders', familyId),
-      readOptional<DocumentItem>('documents', familyId),
-      readOptional<GroceryItem>('groceries', familyId),
-      readOptional<GroceryHistoryItem>('grocery_history', familyId),
-      readOptional<MedicineItem>('medicines', familyId),
-      readOptional<MedicineLog>('medicine_logs', familyId),
-      readOptional<ExpenseItem>('expenses', familyId),
-      readOptional<BillItem>('bills', familyId),
-      readOptional<FamilyKnowledge>('family_knowledge', familyId),
-      readOptional<FamilyKnowledgeFile>('knowledge_files', familyId),
-      readOptional<EmergencyContact>('emergency_contacts', familyId),
-      readOptional<EmergencyAlertLog>('emergency_logs', familyId),
-      readOptional<EmergencySession>('emergency_sessions', familyId),
-      readOptional<EmergencyNotification>('emergency_notifications', familyId),
-      readOptional<FamilyMemory>('family_memories', familyId)
-    ]);
-
-    // Backend API failover & real-time roster augmentation
-    let hubMembers: FamilyMember[] = [];
-    let remoteInviteCode = profile.inviteCode || 'HB-JBZKW5';
-    let remoteFamilyName = profile.familyName || 'Family Household';
-    let remoteFamilyId = profile.familyId || '3a131e95-0000-4000-8000-3a131e953a13';
-
-    try {
-      const hubRes = await fetch('/api/family/hub', {
-        headers: {
-          Authorization: `Bearer ${getAccessToken()}`
-        }
-      });
-      if (hubRes.ok) {
-        const hubData = await hubRes.json();
-        if (hubData?.inviteCode) remoteInviteCode = hubData.inviteCode;
-        if (hubData?.familyName) remoteFamilyName = hubData.familyName;
-        if (hubData?.familyId) remoteFamilyId = hubData.familyId;
-        if (hubData?.members && Array.isArray(hubData.members)) {
-          hubMembers = hubData.members.map((m: any) => ({
-            id: m.id || m.userId || ensureValidUUID(m.email),
-            name: m.name || 'Family Member',
-            relation: m.relation || 'Member',
-            role: m.role || 'Member',
-            avatar: m.avatar || '👨‍💼',
-            phone: m.phone || '',
-            email: m.email || ''
-          }));
-        }
-      }
-    } catch (e) {
-      console.warn('Backend /api/family/hub fetch notice:', e);
-    }
-
-    let mergedMembers: FamilyMember[] = dedupeMembers(
-      hubMembers.length > 0
-        ? [...hubMembers, ...(familyMembers || [])]
-        : (familyMembers || [])
-    );
-
-    let syncGroceries = groceries || [];
-    let syncExpenses = expenses || [];
-    let syncBills = bills || [];
-    let syncEvents = events || [];
-    let syncReminders = reminders || [];
-    let syncDocuments = documents || [];
-    let syncMemories = memories || [];
-    let syncMedicines = medicines || [];
-
-    try {
-      const syncRes = await fetch('/api/family/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getAccessToken()}`
-        },
-        body: JSON.stringify({
-          familyId,
-          inviteCode: remoteInviteCode || profile.inviteCode
-        })
-      });
-      if (syncRes.ok) {
-        const syncData = await syncRes.json();
-        if (syncData?.inviteCode) remoteInviteCode = syncData.inviteCode;
-        if (syncData?.familyName) remoteFamilyName = syncData.familyName;
-        if (syncData?.familyId) remoteFamilyId = syncData.familyId;
-        if (syncData.members && Array.isArray(syncData.members)) {
-          const syncMemberList: FamilyMember[] = syncData.members.map((m: any) => ({
-            id: m.id || m.userId || ensureValidUUID(m.email),
-            name: m.name || 'Family Member',
-            relation: m.relation || 'Member',
-            role: m.role || 'Member',
-            avatar: m.avatar || '👨‍💼',
-            phone: m.phone || '',
-            email: m.email || ''
-          }));
-          mergedMembers = dedupeMembers([...mergedMembers, ...syncMemberList]);
-        }
-        if (syncData.groceries && Array.isArray(syncData.groceries)) {
-          syncGroceries = syncData.groceries;
-        }
-        if (syncData.expenses && Array.isArray(syncData.expenses)) {
-          syncExpenses = syncData.expenses;
-        }
-        if (syncData.events && Array.isArray(syncData.events)) {
-          syncEvents = syncData.events;
-        }
-        if (syncData.reminders && Array.isArray(syncData.reminders)) {
-          syncReminders = syncData.reminders;
-        }
-        if (syncData.bills && Array.isArray(syncData.bills)) {
-          syncBills = syncData.bills;
-        }
-        if (syncData.documents && Array.isArray(syncData.documents)) {
-          syncDocuments = syncData.documents;
-        }
-        if (syncData.memories && Array.isArray(syncData.memories)) {
-          syncMemories = syncData.memories;
-        }
-        if (syncData.medicines && Array.isArray(syncData.medicines)) {
-          syncMedicines = syncData.medicines;
-        }
-      }
-    } catch { }
-
-    return {
-      user: {
-        ...profile,
-        inviteCode: remoteInviteCode,
-        familyName: remoteFamilyName,
-        familyId: remoteFamilyId
+  // Auto-refresh Supabase JWT once if expired
+  if (syncRes.status === 401 && await refreshSession()) {
+    syncRes = await fetch('/api/family/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${getAccessToken()}`
       },
+      body: JSON.stringify({
+        familyId,
+        inviteCode: remoteInviteCode
+      })
+    });
+  }
+
+  if (!syncRes.ok) {
+    throw new Error(`Cloud sync temporarily unavailable (${syncRes.status})`);
+  }
+
+  const syncData = await syncRes.json();
+  if (syncData?.inviteCode) remoteInviteCode = syncData.inviteCode;
+  if (syncData?.familyName) remoteFamilyName = syncData.familyName;
+  if (syncData?.familyId) remoteFamilyId = syncData.familyId;
+
+  const mergedMembers: FamilyMember[] = Array.isArray(syncData.members)
+    ? dedupeMembers(
+        syncData.members.map((m: any) => ({
+          id: m.id || m.userId || ensureValidUUID(m.email),
+          name: m.name || 'Family Member',
+          relation: m.relation || 'Member',
+          role: m.role || 'Member',
+          avatar: m.avatar || '👨‍💼',
+          phone: m.phone || '',
+          email: m.email || '',
+          userId: m.userId,
+          isRegistered: m.isRegistered
+        }))
+      )
+    : [];
+
+  return {
+    user: {
+      ...profile,
       inviteCode: remoteInviteCode,
       familyName: remoteFamilyName,
-      familyId: remoteFamilyId,
-      familyMembers: dedupeMembers(mergedMembers),
-      events: syncEvents,
-      reminders: syncReminders,
-      documents: syncDocuments,
-      groceries: syncGroceries,
-      groceryHistory: groceryHistory || [],
-      medicines: syncMedicines,
-      medicineLogs: medicineLogs || [],
-      expenses: syncExpenses,
-      bills: syncBills,
-      knowledgeList: knowledgeList || [],
-      knowledgeFiles: knowledgeFiles || [],
-      emergencyContacts: emergencyContacts || [],
-      emergencyLogs: emergencyLogs || [],
-      emergencySessions: emergencySessions || [],
-      emergencyNotifications: emergencyNotifications || [],
-      memories: syncMemories
-    };
-  } catch (err) {
-    console.warn('[loadFamilyData notice]:', err);
-    if (isHbSession) {
-      throw err;
-    }
-    return { ...emptyData(), user: profile };
-  }
+      familyId: remoteFamilyId
+    },
+    inviteCode: remoteInviteCode,
+    familyName: remoteFamilyName,
+    familyId: remoteFamilyId,
+    familyMembers: mergedMembers,
+    events: reconcileWithPending<FamilyEvent>('events', Array.isArray(syncData.events) ? syncData.events : []),
+    reminders: reconcileWithPending<ReminderItem>('reminders', Array.isArray(syncData.reminders) ? syncData.reminders : []),
+    documents: reconcileWithPending<DocumentItem>('documents', Array.isArray(syncData.documents) ? syncData.documents : []),
+    groceries: reconcileWithPending<GroceryItem>('groceries', Array.isArray(syncData.groceries) ? syncData.groceries : []),
+    groceryHistory: Array.isArray(syncData.groceryHistory) ? syncData.groceryHistory : [],
+    medicines: reconcileWithPending<MedicineItem>('medicines', Array.isArray(syncData.medicines) ? syncData.medicines : []),
+    medicineLogs: Array.isArray(syncData.medicineLogs) ? syncData.medicineLogs : [],
+    expenses: reconcileWithPending<ExpenseItem>('expenses', Array.isArray(syncData.expenses) ? syncData.expenses : []),
+    bills: reconcileWithPending<BillItem>('bills', Array.isArray(syncData.bills) ? syncData.bills : []),
+    knowledgeList: reconcileWithPending<FamilyKnowledge>('knowledgeList', Array.isArray(syncData.knowledgeList) ? syncData.knowledgeList : []),
+    knowledgeFiles: Array.isArray(syncData.knowledgeFiles) ? syncData.knowledgeFiles : [],
+    emergencyContacts: Array.isArray(syncData.emergencyContacts) ? syncData.emergencyContacts : [],
+    emergencyLogs: Array.isArray(syncData.emergencyLogs) ? syncData.emergencyLogs : [],
+    emergencySessions: Array.isArray(syncData.emergencySessions) ? syncData.emergencySessions : [],
+    emergencyNotifications: Array.isArray(syncData.emergencyNotifications) ? syncData.emergencyNotifications : [],
+    memories: reconcileWithPending<FamilyMemory>('memories', Array.isArray(syncData.memories) ? syncData.memories : [])
+  };
 };
 
 export const loadEmergencyData = async (familyId: string): Promise<{
@@ -1383,25 +1331,15 @@ export const insertRow = async <T extends object>(
   }
   const localFallbackRow = { id: (val.id as string) || ensureValidUUID(), ...val } as unknown as T;
 
-  // Persist to the HomeBrain backend (single source of truth for multi-device sync)
   const token = getAccessToken();
-  if (token) {
-    const key = trackPendingMutation({ kind: 'upsert', table, id: String(val.id), item: val, isInsert: true });
-    await sendToBackend(key, '/api/family/item', 'POST', { table, item: val, familyId: cleanFamilyId }, isHbSessionToken(token));
-  }
-
-  if (isHbSessionToken(token) || !hasAuthenticatedJwt() || cleanFamilyId === '00000000-0000-4000-8000-000000000000' || familyId === 'demo-family-kumar') {
+  if (!token || cleanFamilyId === '00000000-0000-4000-8000-000000000000' || familyId === 'demo-family-kumar') {
     return localFallbackRow;
   }
-  try {
-    const rows = await writeWithSchemaFallback<T[]>(table, 'POST', withFamilyId(cleanFamilyId, val));
-    return rows[0] || localFallbackRow;
-  } catch (error) {
-    if (isRlsOrAuthFallbackError(error)) {
-      return localFallbackRow;
-    }
-    throw error;
-  }
+
+  // Single authoritative PostgreSQL write via HomeBrain API (triggers Supabase Realtime automatically)
+  const key = trackPendingMutation({ kind: 'upsert', table, id: String(val.id), item: val, isInsert: true });
+  await sendToBackend(key, '/api/family/item', 'POST', { table, item: val, familyId: cleanFamilyId }, true);
+  return localFallbackRow;
 };
 
 export const updateRow = async (
@@ -1412,65 +1350,31 @@ export const updateRow = async (
 ): Promise<void> => {
   if (!id) return;
   const cleanFamilyId = ensureValidUUID(familyId);
-
   const token = getAccessToken();
-  if (token) {
-    const key = trackPendingMutation({ kind: 'upsert', table, id, item: { ...value, id }, isInsert: false });
-    await sendToBackend(key, '/api/family/item', 'POST', { table, item: { ...value, id }, familyId: cleanFamilyId }, isHbSessionToken(token));
-  }
-
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(id)) return;
-
-  if (isHbSessionToken(token) || !hasAuthenticatedJwt() || cleanFamilyId === '00000000-0000-4000-8000-000000000000' || familyId === 'demo-family-kumar') {
+  if (!token || cleanFamilyId === '00000000-0000-4000-8000-000000000000' || familyId === 'demo-family-kumar') {
     return;
   }
-  try {
-    await writeWithSchemaFallback<JsonRecord[]>(
-      `${table}?${familyFilter(cleanFamilyId)}&id=eq.${encodeURIComponent(id)}`,
-      'PATCH',
-      snakify(value) as JsonRecord
-    );
-  } catch (error) {
-    if (isRlsOrAuthFallbackError(error)) {
-      return;
-    }
-    throw error;
-  }
+
+  const key = trackPendingMutation({ kind: 'upsert', table, id, item: { ...value, id }, isInsert: false });
+  await sendToBackend(key, '/api/family/item', 'POST', { table, item: { ...value, id }, familyId: cleanFamilyId }, true);
 };
 
 export const deleteRow = async (table: string, familyId: string, id: string): Promise<void> => {
   if (!id) return;
   const cleanFamilyId = ensureValidUUID(familyId);
-
   const token = getAccessToken();
-  if (token) {
-    const key = trackPendingMutation({ kind: 'delete', table, id });
-    await sendToBackend(
-      key,
-      `/api/family/item?table=${encodeURIComponent(table)}&id=${encodeURIComponent(id)}&familyId=${encodeURIComponent(cleanFamilyId)}`,
-      'DELETE',
-      { table, id, familyId: cleanFamilyId },
-      isHbSessionToken(token)
-    );
-  }
-
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(id)) return;
-
-  if (isHbSessionToken(token) || !hasAuthenticatedJwt() || cleanFamilyId === '00000000-0000-4000-8000-000000000000' || familyId === 'demo-family-kumar') {
+  if (!token || cleanFamilyId === '00000000-0000-4000-8000-000000000000' || familyId === 'demo-family-kumar') {
     return;
   }
-  try {
-    await request<JsonRecord[]>(`${table}?${familyFilter(cleanFamilyId)}&id=eq.${encodeURIComponent(id)}`, {
-      method: 'DELETE'
-    });
-  } catch (error) {
-    if (isRlsOrAuthFallbackError(error)) {
-      return;
-    }
-    throw error;
-  }
+
+  const key = trackPendingMutation({ kind: 'delete', table, id });
+  await sendToBackend(
+    key,
+    `/api/family/item?table=${encodeURIComponent(table)}&id=${encodeURIComponent(id)}&familyId=${encodeURIComponent(cleanFamilyId)}`,
+    'DELETE',
+    { table, id, familyId: cleanFamilyId },
+    true
+  );
 };
 
 /** Makes a filename safe for a Supabase Storage object key (ASCII, no spaces or reserved characters). */
@@ -1523,55 +1427,116 @@ export const uploadPrivateFile = async (
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<string> => {
-  if (!isSupabaseConfigured || !supabaseUrl) {
-    throw new Error('Supabase is not configured.');
+  const token = getAccessToken();
+  onProgress?.(20);
+
+  // 1. Primary: Direct upload to private Supabase Storage using authenticated Supabase JWT (supports up to 50MB)
+  if (isSupabaseConfigured && supabaseUrl && isRealJwtToken(token)) {
+    const url = `${supabaseUrl}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
+    let result = await xhrUpload(url, file, onProgress);
+    if ((result.status === 400 || result.status === 401) && /jwt|expired|unauthor/i.test(result.body)) {
+      if (await refreshSession()) result = await xhrUpload(url, file, onProgress);
+    }
+    if (result.status >= 200 && result.status < 300) {
+      onProgress?.(100);
+      return `${supabaseUrl}/storage/v1/object/authenticated/${bucket}/${path}`;
+    }
+    // If RLS or token mismatch occurs, fall through to authenticated server upload helper below
+    console.warn('Direct Supabase Storage upload fallback:', result.status, result.body.slice(0, 140));
   }
-  const url = `${supabaseUrl}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
-  let result = await xhrUpload(url, file, onProgress);
-  if ((result.status === 400 || result.status === 401) && /jwt|expired|unauthor/i.test(result.body)) {
-    if (await refreshSession()) result = await xhrUpload(url, file, onProgress);
+
+  // 2. Authenticated server-side upload to private Supabase Storage bucket (enforces household folder scoping)
+  if (token) {
+    onProgress?.(45);
+    const fileBase64 = await new Promise<string>((res, rej) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const s = String(reader.result || '');
+        res(s.includes(',') ? s.split(',')[1] : s);
+      };
+      reader.onerror = rej;
+      reader.readAsDataURL(file);
+    });
+    const resp = await fetch('/api/documents/upload', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        storagePath: path,
+        fileBase64,
+        mimeType: file.type || 'application/octet-stream'
+      })
+    });
+    if (!resp.ok) {
+      const errData = await resp.json().catch(() => ({}));
+      throw new Error(errData.error || `Private storage upload failed (${resp.status})`);
+    }
+    const uploaded = await resp.json();
+    onProgress?.(100);
+    return uploaded.fileUrl || `${supabaseUrl || ''}/storage/v1/object/authenticated/${bucket}/${path}`;
   }
-  if (result.status < 200 || result.status >= 300) {
-    throw new Error(describeStorageError(result.status, result.body));
-  }
-  onProgress?.(100);
-  return `${supabaseUrl}/storage/v1/object/authenticated/${bucket}/${path}`;
+
+  throw new Error('Please sign in to upload documents to private household storage.');
 };
 
 export const createPrivateFileUrl = async (bucket: string, path: string, expiresIn = 300): Promise<string> => {
-  if (!isSupabaseConfigured || !supabaseUrl) {
-    throw new Error('Supabase is not configured.');
+  const token = getAccessToken();
+
+  // 1. Primary: Direct Supabase Storage signed URL with user's authenticated JWT
+  if (isSupabaseConfigured && supabaseUrl && isRealJwtToken(token)) {
+    const signUrl = `${supabaseUrl}/storage/v1/object/sign/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
+    const sign = () => fetch(signUrl, {
+      method: 'POST',
+      headers: { ...headers(), Authorization: 'Bearer ' + getAccessToken() },
+      body: JSON.stringify({ expiresIn })
+    });
+    let response = await sign();
+    if ((response.status === 400 || response.status === 401) && await refreshSession()) {
+      response = await sign();
+    }
+    if (response.ok) {
+      const result = await response.json() as { signedURL?: string };
+      if (result.signedURL) {
+        return result.signedURL.startsWith('http') ? result.signedURL : `${supabaseUrl}/storage/v1${result.signedURL}`;
+      }
+    }
   }
-  const signUrl = `${supabaseUrl}/storage/v1/object/sign/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
-  const sign = () => fetch(signUrl, {
-    method: 'POST',
-    headers: { ...headers(), Authorization: 'Bearer ' + getAccessToken() },
-    body: JSON.stringify({ expiresIn })
-  });
-  let response = await sign();
-  if ((response.status === 400 || response.status === 401) && await refreshSession()) {
-    response = await sign();
+
+  // 2. Fallback: Authenticated server signed-URL generator (strictly household-scoped)
+  if (token) {
+    const res = await fetch('/api/documents/signed-url', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ storagePath: path, expiresIn })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.signedUrl) return data.signedUrl;
+    }
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Private file retrieval failed (${res.status})`);
   }
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Private file retrieval failed (${response.status}): ${body || response.statusText}`);
-  }
-  const result = await response.json() as { signedURL?: string };
-  if (!result.signedURL) throw new Error('Supabase did not return a signed document URL.');
-  return result.signedURL.startsWith('http') ? result.signedURL : `${supabaseUrl}/storage/v1${result.signedURL}`;
+
+  throw new Error('Sign in to access private household documents.');
 };
 
 export const deletePrivateFile = async (bucket: string, path: string): Promise<void> => {
-  if (!isSupabaseConfigured || !supabaseUrl) {
-    throw new Error('Supabase is not configured.');
+  const token = getAccessToken();
+  if (!isSupabaseConfigured || !supabaseUrl || !isRealJwtToken(token)) {
+    return;
   }
   const response = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}`, {
     method: 'DELETE',
-    headers: { ...headers(), Authorization: 'Bearer ' + getAccessToken() },
+    headers: { ...headers(), Authorization: 'Bearer ' + token },
     body: JSON.stringify({ prefixes: [path] })
   });
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`Private file deletion failed (${response.status}): ${body || response.statusText}`);
+    console.warn(`Private file deletion notice (${response.status}): ${body || response.statusText}`);
   }
 };

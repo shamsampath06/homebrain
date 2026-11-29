@@ -74,15 +74,9 @@ export const FamilyHubModule: React.FC = () => {
     }
   };
 
-  // Live auto-polling every 5 seconds for real-time member discovery across devices
+  // Single initial sync on open; live cross-device member updates arrive via Supabase Realtime (zero polling)
   React.useEffect(() => {
     void handleManualSync();
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && !document.hidden) {
-        void refreshFamilyData();
-      }
-    }, 5000);
-    return () => clearInterval(interval);
   }, []);
 
   const handleCopyCode = async () => {

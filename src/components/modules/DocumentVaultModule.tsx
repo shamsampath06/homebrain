@@ -511,28 +511,10 @@ export const UploadDocumentModal: React.FC = () => {
       let fileUrl = '';
       let storagePath = buildStoragePath(currentUser.familyId, 'vault', selectedFile.name);
 
-      // Attempt Supabase storage upload if configured, with graceful fallback
-      if (isSupabaseConfigured) {
-        try {
-          fileUrl = await uploadPrivateFile('documents', storagePath, selectedFile, pct => {
-            setUploadProgress(Math.min(85, Math.max(15, pct)));
-          });
-        } catch (storageErr) {
-          console.warn('Direct Supabase storage upload was blocked by security rules or network, falling back to local base64:', storageErr);
-        }
-      }
-
-      // If Supabase upload was blocked by security rules or not configured, encode as base64 Data URL so the document is NEVER lost!
-      if (!fileUrl) {
-        setUploadProgress(60);
-        const dataUrlPromise = new Promise<string>((res, rej) => {
-          const reader = new FileReader();
-          reader.onload = () => res(reader.result as string);
-          reader.onerror = rej;
-          reader.readAsDataURL(selectedFile);
-        });
-        fileUrl = await dataUrlPromise;
-      }
+      // Upload file directly to private Supabase Storage bucket (never store raw base64 blobs in Postgres)
+      fileUrl = await uploadPrivateFile('documents', storagePath, selectedFile, pct => {
+        setUploadProgress(Math.min(85, Math.max(15, pct)));
+      });
 
       // Attempt AI document text extraction & summary
       let summaryContent: string | undefined = undefined;
@@ -571,7 +553,7 @@ export const UploadDocumentModal: React.FC = () => {
               .replace(/\\u0000/g, '')
               .replace(/\u0000/g, '')
               .replace(/[\x00]/g, '')
-              .slice(0, 1000);
+              .slice(0, 4000);
           }
         }
       } catch (extractErr) {

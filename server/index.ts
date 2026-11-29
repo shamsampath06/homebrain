@@ -1,7 +1,7 @@
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import https from 'https';
-import { put, list, del } from '@vercel/blob';
+import zlib from 'zlib';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import mammoth from 'mammoth';
@@ -10,6 +10,24 @@ import type { Transporter } from 'nodemailer';
 import { GoogleGenAI } from '@google/genai';
 import { processIntelligentAction, getPendingAction, setPendingAction, clearPendingAction, isAnsweringPendingAction } from './cognitiveActionEngine.ts';
 import { matchHomeBrainTrainedDialogue } from '../src/lib/botTraining.ts';
+import {
+  isSupabaseBackendReady,
+  authenticateOrProvisionSupabaseUser,
+  verifySupabaseBearerToken,
+  resolveLegacyUserFromDb,
+  fetchHouseholdSnapshotDb,
+  queryTableRowsDb,
+  getRowByIdDb,
+  upsertTableRowDb,
+  patchTableRowDb,
+  deleteTableRowDb,
+  syncLinkedEventRemindersDb,
+  joinHouseholdDb,
+  updateMemberRoleDb,
+  createSignedDocumentUrlDb,
+  uploadDocumentBufferDb,
+  ensureUuid
+} from './supabaseStore.ts';
 
 // Load environment variables (.env.local takes precedence, then .env)
 dotenv.config({ path: '.env.local' });
@@ -105,7 +123,7 @@ const serverRegisteredUsers = new Map<string, ServerUser>();
 const serverSessions = new Map<string, { token: string; user: ServerUser; expiresAt: number }>();
 
 const BLOB_FILE_NAME = 'homebrain-data.json';
-const BLOB_READ_WRITE_TOKEN = process.env.BLOB_READ_WRITE_TOKEN || 'vercel_blob_rw_ZOMgqCoRwpQVIkyH_q2zs6Nao3i2aSJSAmhHn4CYPyxFb8O';
+const BLOB_READ_WRITE_TOKEN = process.env.BLOB_READ_WRITE_TOKEN || '';
 let blobCdnUrl = 'https://zomgqcorwpqvikyh.public.blob.vercel-storage.com/homebrain-data.json';
 
 let lastLocalWrite = 0;
@@ -143,210 +161,21 @@ function mergeWithTombstones<T extends { id?: string }>(local: T[] = [], incomin
 }
 
 // ---------------------------------------------------------------------------
-// Strongly-consistent cloud store (Vercel Blob immutable versioned snapshots)
+// Cloud Persistence: Powered by Supabase PostgreSQL + Storage (Zero Vercel Blob Ops)
 // ---------------------------------------------------------------------------
-// Vercel Blob public stores cache overwrites to the same pathname at the edge CDN for
-// 60s+ (and @vercel/blob's `useCache: false` only applies to private stores).
-// Writing each update to a brand-new immutable pathname `hb-state/v-<ts>-<rand>.json`
-// and discovering the latest version via `list({ prefix: 'hb-state/' })` guarantees
-// 100% instant read-after-write consistency across all serverless instances with zero
-// CDN staleness, while automatically pruning old snapshots beyond the latest 3.
-const STATE_PREFIX = 'hb-state/';
+// Legacy syncFromCloudStore / syncToCloudStore are retained as safe no-ops when
+// Supabase Postgres is active, eliminating all Vercel Blob list()/put() calls.
 const SYNCED_TABLES = ['events', 'groceries', 'expenses', 'bills', 'medicines', 'documents', 'reminders', 'memories', 'knowledgeList'] as const;
-let lastSnapshotPathname = '';
-let cachedStoreData: any = null;
-let lastFreshReadAt = 0;
-const FRESH_READ_TTL_MS = 800;
 
 const isDemoHouseholdKey = (k: string) => k === 'demo-family-kumar' || k === '00000000-0000-4000-8000-000000000001';
 
-async function listStateSnapshots() {
-  const res = await list({ prefix: STATE_PREFIX, token: BLOB_READ_WRITE_TOKEN });
-  return (res.blobs || []).sort((a, b) => b.pathname.localeCompare(a.pathname));
-}
-
-async function readCloudStoreFresh(force = false, _needStrongEtag = false): Promise<any | null> {
-  if (!force && cachedStoreData && Date.now() - lastFreshReadAt < FRESH_READ_TTL_MS) {
-    return cachedStoreData;
-  }
-  try {
-    const snapshots = await listStateSnapshots();
-    if (snapshots.length > 0) {
-      const latest = snapshots[0];
-      if (latest.pathname === lastSnapshotPathname && cachedStoreData) {
-        lastFreshReadAt = Date.now();
-        return cachedStoreData;
-      }
-      const res = await fetch(latest.url, { cache: 'no-store' });
-      if (!res.ok) return cachedStoreData;
-      cachedStoreData = await res.json();
-      lastSnapshotPathname = latest.pathname;
-      lastFreshReadAt = Date.now();
-      return cachedStoreData;
-    }
-
-    // One-time bootstrap from legacy homebrain-data.json if no versioned snapshot exists yet
-    const legacyRes = await fetch(blobCdnUrl + '?download=1', { cache: 'no-store' });
-    if (legacyRes.ok) {
-      cachedStoreData = await legacyRes.json();
-      lastFreshReadAt = Date.now();
-      return cachedStoreData;
-    }
-    return cachedStoreData;
-  } catch (err) {
-    console.warn('Fresh cloud store read failed:', err);
-    return cachedStoreData;
-  }
-}
-
-const filterLive = (arr: any[] | undefined) => (arr || []).filter((x: any) => x && x.id && !deletedItemIds.has(x.id));
-const withoutStrangers = (members: any[]) => (members || []).filter((m: any) =>
-  !String(m?.name || '').toLowerCase().includes('stranger') && !String(m?.email || '').toLowerCase().includes('stranger')
-);
-
-function applyStoreData(storeData: any): void {
-  if (!storeData) return;
-  if (Array.isArray(storeData.deletedItemIds)) {
-    for (const id of storeData.deletedItemIds) {
-      if (id && typeof id === 'string') deletedItemIds.add(id);
-    }
-  }
-  if (storeData.households) {
-    for (const [k, v] of Object.entries(storeData.households)) {
-      if (isDemoHouseholdKey(k)) continue;
-      const incoming = v as HouseholdStoreItem;
-      const existing: any = serverHouseholdStore.get(k) || { ...primaryHousehold, id: k, members: [] };
-      // The cloud store is the single source of truth: replace module data entirely.
-      for (const table of SYNCED_TABLES) {
-        existing[table] = filterLive((incoming as any)[table]);
-      }
-      const incomingMembers = Array.isArray(incoming.members) && incoming.members.length > 0 ? incoming.members : (existing.members || []);
-      existing.members = dedupeServerMembers(withoutStrangers(incomingMembers));
-      if (k === PRIMARY_HOUSEHOLD_ID) {
-        existing.id = PRIMARY_HOUSEHOLD_ID;
-        existing.name = 'Family Household';
-        existing.inviteCode = PRIMARY_INVITE_CODE;
-      } else {
-        existing.id = k;
-        if (incoming.name) existing.name = incoming.name;
-        if (incoming.inviteCode) existing.inviteCode = incoming.inviteCode;
-        if (incoming.createdBy) existing.createdBy = incoming.createdBy;
-      }
-      serverHouseholdStore.set(k, existing);
-    }
-  }
-  if (storeData.users) {
-    for (const [k, v] of Object.entries(storeData.users)) {
-      const key = k.toLowerCase();
-      if (key.includes('stranger')) continue;
-      if (!serverRegisteredUsers.has(key)) serverRegisteredUsers.set(key, v as ServerUser);
-    }
-  }
-}
-
-export async function syncFromCloudStore(force = false, needStrongEtag = false): Promise<void> {
-  const data = await readCloudStoreFresh(force, needStrongEtag);
-  if (data) applyStoreData(data);
-}
-
-function buildLocalPayload(): any {
-  const householdsObj: Record<string, HouseholdStoreItem> = {};
-  for (const [k, localH] of serverHouseholdStore.entries()) {
-    if (isDemoHouseholdKey(k)) continue;
-    const h: any = {
-      ...localH,
-      id: k,
-      inviteCode: k === PRIMARY_HOUSEHOLD_ID ? PRIMARY_INVITE_CODE : localH.inviteCode,
-      name: k === PRIMARY_HOUSEHOLD_ID ? 'Family Household' : localH.name,
-      members: dedupeServerMembers(withoutStrangers(localH.members || []))
-    };
-    for (const table of SYNCED_TABLES) h[table] = filterLive((localH as any)[table]);
-    householdsObj[k] = h;
-  }
-  const usersObj: Record<string, ServerUser> = {};
-  for (const [k, v] of serverRegisteredUsers.entries()) {
-    if (k.includes('stranger')) continue;
-    usersObj[k.toLowerCase()] = v;
-  }
-  return { households: householdsObj, users: usersObj };
-}
-
-// Merge local in-memory state on top of a newer remote snapshot (conflict resolution).
-// Items are unioned by id (local version wins for items this instance touched), and
-// tombstones from both sides are honoured so deletions are never resurrected.
-function mergeRemoteWithLocal(remote: any, local: any): any {
-  const merged: any = { households: { ...(remote?.households || {}) }, users: { ...(remote?.users || {}), ...(local.users || {}) } };
-  if (Array.isArray(remote?.deletedItemIds)) {
-    for (const id of remote.deletedItemIds) if (typeof id === 'string') deletedItemIds.add(id);
-  }
-  for (const [k, localH] of Object.entries<any>(local.households || {})) {
-    const remoteH: any = merged.households[k];
-    if (!remoteH) {
-      merged.households[k] = localH;
-      continue;
-    }
-    const out: any = { ...remoteH, ...localH };
-    for (const table of SYNCED_TABLES) {
-      out[table] = mergeWithTombstones(localH[table], remoteH[table]);
-    }
-    out.members = dedupeServerMembers(withoutStrangers([...(localH.members || []), ...(remoteH.members || [])]));
-    merged.households[k] = out;
-  }
-  for (const [k, h] of Object.entries<any>(merged.households)) {
-    for (const table of SYNCED_TABLES) h[table] = filterLive(h[table]);
-    merged.households[k] = h;
-  }
-  return merged;
+export async function syncFromCloudStore(_force = false, _needStrongEtag = false): Promise<void> {
+  // Data is queried directly from Supabase PostgreSQL per request (zero polling / zero Blob ops).
 }
 
 export async function syncToCloudStore(): Promise<boolean> {
   lastLocalWrite = Date.now();
-  let payloadCore = buildLocalPayload();
-
-  try {
-    // Check if another serverless instance wrote a newer snapshot since our last read;
-    // if so, fetch & merge (tombstone-aware) before writing our new immutable snapshot.
-    const existingSnapshots = await listStateSnapshots();
-    if (existingSnapshots.length > 0 && existingSnapshots[0].pathname !== lastSnapshotPathname) {
-      const latestRes = await fetch(existingSnapshots[0].url, { cache: 'no-store' });
-      if (latestRes.ok) {
-        const remote = await latestRes.json();
-        payloadCore = mergeRemoteWithLocal(remote, payloadCore);
-        applyStoreData({ ...payloadCore, deletedItemIds: Array.from(deletedItemIds) });
-      }
-    }
-
-    const now = Date.now();
-    const rand = Math.random().toString(36).slice(2, 8);
-    const snapshotPath = `${STATE_PREFIX}v-${String(now).padStart(15, '0')}-${rand}.json`;
-    const payload = {
-      ...payloadCore,
-      deletedItemIds: Array.from(deletedItemIds),
-      cleanVersion: 2026112802,
-      updatedAt: now
-    };
-
-    const blobResult = await put(snapshotPath, JSON.stringify(payload), {
-      access: 'public',
-      addRandomSuffix: false,
-      contentType: 'application/json',
-      token: BLOB_READ_WRITE_TOKEN
-    });
-
-    lastSnapshotPathname = blobResult.pathname || snapshotPath;
-    cachedStoreData = payload;
-    lastFreshReadAt = Date.now();
-
-    // Prune older snapshots (keep latest 3) in background so blob storage stays compact
-    const staleUrls = existingSnapshots.slice(2).map(b => b.url);
-    if (staleUrls.length > 0) {
-      void del(staleUrls, { token: BLOB_READ_WRITE_TOKEN }).catch(() => {});
-    }
-    return true;
-  } catch (err) {
-    console.warn('Could not sync to cloud store:', err);
-    return false;
-  }
+  return isSupabaseBackendReady();
 }
 
 
@@ -559,23 +388,41 @@ const authenticateUser = async (req: Request, res: Response, next: NextFunction)
   const token = authHeader.split(' ')[1];
   req.authToken = token;
 
-  // Support Server-Issued Multi-User Session Tokens (In-memory and stateless base64url payload)
+  // 1. Primary: Verify genuine Supabase Auth JWT (derives household & role strictly from Postgres)
+  if (isSupabaseBackendReady() && token && !token.startsWith('hb-sess-') && token !== 'demo-token' && token !== SUPABASE_ANON_KEY && !token.startsWith('sb_')) {
+    try {
+      const verified = await verifySupabaseBearerToken(token);
+      if (verified) {
+        req.user = verified;
+        next();
+        return;
+      }
+    } catch (err) {
+      console.warn('Supabase JWT verification warning:', err);
+    }
+  }
+
+  // 2. Legacy transition support for existing open hb-sess- tabs (resolved against Postgres)
   if (token.startsWith('hb-sess-') || serverSessions.has(token)) {
     const sess = serverSessions.get(token);
     if (sess) {
-      const cleanEmail = sess.user.email ? sess.user.email.toLowerCase() : '';
-      const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
-      const effectiveUser = latest || sess.user;
-      req.user = {
-        id: effectiveUser.id,
-        email: effectiveUser.email,
-        name: effectiveUser.name,
-        familyId: effectiveUser.familyId,
-        role: effectiveUser.role,
-        relation: effectiveUser.relation,
-        inviteCode: effectiveUser.inviteCode,
-        familyName: effectiveUser.familyName
-      };
+      if (isSupabaseBackendReady()) {
+        req.user = await resolveLegacyUserFromDb(sess.user);
+      } else {
+        const cleanEmail = sess.user.email ? sess.user.email.toLowerCase() : '';
+        const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
+        const effectiveUser = latest || sess.user;
+        req.user = {
+          id: effectiveUser.id,
+          email: effectiveUser.email,
+          name: effectiveUser.name,
+          familyId: effectiveUser.familyId,
+          role: effectiveUser.role,
+          relation: effectiveUser.relation,
+          inviteCode: effectiveUser.inviteCode,
+          familyName: effectiveUser.familyName
+        };
+      }
       next();
       return;
     }
@@ -585,18 +432,22 @@ const authenticateUser = async (req: Request, res: Response, next: NextFunction)
       const decoded = Buffer.from(raw, 'base64url').toString('utf8');
       const parsed = JSON.parse(decoded);
       if (parsed && (parsed.email || parsed.id)) {
-        const cleanEmail = parsed.email ? parsed.email.toLowerCase() : '';
-        const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
-        req.user = {
-          id: latest?.id || parsed.id || 'usr-' + (parsed.email || 'member'),
-          email: latest?.email || parsed.email || '',
-          name: latest?.name || parsed.name || 'Family Member',
-          familyId: latest?.familyId || parsed.familyId || PRIMARY_HOUSEHOLD_ID,
-          role: latest?.role || parsed.role || 'Member',
-          relation: latest?.relation || parsed.relation || 'Member',
-          inviteCode: latest?.inviteCode || parsed.inviteCode || PRIMARY_INVITE_CODE,
-          familyName: latest?.familyName || parsed.familyName || 'Family Household'
-        };
+        if (isSupabaseBackendReady()) {
+          req.user = await resolveLegacyUserFromDb(parsed);
+        } else {
+          const cleanEmail = parsed.email ? parsed.email.toLowerCase() : '';
+          const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
+          req.user = {
+            id: latest?.id || parsed.id || 'usr-' + (parsed.email || 'member'),
+            email: latest?.email || parsed.email || '',
+            name: latest?.name || parsed.name || 'Family Member',
+            familyId: latest?.familyId || parsed.familyId || PRIMARY_HOUSEHOLD_ID,
+            role: latest?.role || parsed.role || 'Member',
+            relation: latest?.relation || parsed.relation || 'Member',
+            inviteCode: latest?.inviteCode || parsed.inviteCode || PRIMARY_INVITE_CODE,
+            familyName: latest?.familyName || parsed.familyName || 'Family Household'
+          };
+        }
         next();
         return;
       }
@@ -690,31 +541,19 @@ const authenticateUser = async (req: Request, res: Response, next: NextFunction)
   }
 };
 
-// Helper: Query Supabase REST with the user's family-scoped token
-const fetchFamilyData = async (table: string, familyId: string, token: string, queryParams: string = ''): Promise<any[]> => {
-  if (!SUPABASE_URL || token === 'demo-token' || token === SUPABASE_ANON_KEY || token.startsWith('hb-sess-')) return [];
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(familyId)) return [];
-  const safeFamilyId = familyId;
-  const url = `${SUPABASE_URL}/rest/v1/${table}?family_id=eq.${encodeURIComponent(safeFamilyId)}${queryParams ? `&${queryParams}` : ''}`;
-  try {
-    const res = await fetch(url, {
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      }
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn(`Could not read ${table}: ${errText}`);
-      return [];
-    }
-    return await res.json();
-  } catch (e) {
-    console.warn(`Failed fetching from ${table}:`, e);
-    return [];
+// Helper: Query Supabase PostgreSQL scoped strictly to familyId
+const fetchFamilyData = async (
+  table: string,
+  familyId: string,
+  token: string,
+  _queryParams: string = '',
+  user?: { id: string; name: string }
+): Promise<any[]> => {
+  if (token === 'demo-token' || familyId === 'demo-family-kumar') return [];
+  if (isSupabaseBackendReady()) {
+    return queryTableRowsDb(table, familyId, user, true);
   }
+  return [];
 };
 
 const toSnakeDbRecord = (record: Record<string, any>): Record<string, any> => {
@@ -768,99 +607,29 @@ export const sanitizePayloadForPostgres = <T>(payload: T): T => {
   return payload;
 };
 
-// Helper: Insert row into Supabase REST with the user's family-scoped token
+// Helper: Insert row into Supabase PostgreSQL
 const insertFamilyData = async (table: string, payload: any, token: string): Promise<any> => {
-  await syncFromCloudStore(true, true);
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const newId = (payload.id && uuidRegex.test(payload.id)) ? payload.id : crypto.randomUUID();
   const generated = sanitizePayloadForPostgres({ ...payload, id: newId });
-
-  deletedItemIds.delete(generated.id);
-  const normTable = normalizeTableName(table);
   const targetFamilyId = payload.family_id || payload.familyId || PRIMARY_HOUSEHOLD_ID;
-  const household = findHousehold(targetFamilyId);
-  if (household) {
-    if (!(household as any)[normTable]) {
-      (household as any)[normTable] = [];
-    }
-    const arr = (household as any)[normTable] as any[];
-    const idx = arr.findIndex((x: any) => x.id === generated.id);
-    if (idx >= 0) {
-      arr[idx] = { ...arr[idx], ...generated };
-    } else {
-      arr.unshift(generated);
-    }
+
+  // Demo mode stays isolated in memory
+  if (token === 'demo-token' || targetFamilyId === 'demo-family-kumar') {
+    if (table === 'events') sharedFallbackEvents.unshift(generated);
+    else if (table === 'groceries') sharedFallbackGroceries.unshift(generated);
+    else if (table === 'expenses') sharedFallbackExpenses.unshift(generated);
+    else if (table === 'bills') sharedFallbackBills.unshift(generated);
+    else if (table === 'reminders') sharedFallbackReminders.unshift(generated);
+    else if (table === 'medicines') sharedFallbackMedicines.unshift(generated);
+    else if (table === 'medicine_logs') sharedFallbackMedicineLogs.unshift(generated);
+    else if (table === 'family_knowledge') sharedFallbackKnowledge.unshift(generated);
+    return generated;
   }
 
-  if (table === 'events') {
-    if (!sharedFallbackEvents.some((e: any) => e.id === generated.id || (e.title === generated.title && e.date === generated.date))) {
-      sharedFallbackEvents.unshift(generated);
-    }
-  } else if (table === 'groceries') {
-    if (!sharedFallbackGroceries.some((g: any) => g.id === generated.id || (g.name?.toLowerCase() === generated.name?.toLowerCase() && g.is_purchased === generated.is_purchased))) {
-      sharedFallbackGroceries.unshift(generated);
-    }
-  } else if (table === 'expenses') {
-    if (!sharedFallbackExpenses.some((x: any) => x.id === generated.id || (x.title === generated.title && x.amount === generated.amount && x.date === generated.date))) {
-      sharedFallbackExpenses.unshift(generated);
-    }
-  } else if (table === 'bills') {
-    if (!sharedFallbackBills.some((b: any) => b.id === generated.id || (b.title === generated.title && b.due_date === generated.due_date))) {
-      sharedFallbackBills.unshift(generated);
-    }
-  } else if (table === 'reminders') {
-    if (!sharedFallbackReminders.some((r: any) => r.id === generated.id || (r.title === generated.title && r.date_time === generated.date_time))) {
-      sharedFallbackReminders.unshift(generated);
-    }
-  } else if (table === 'medicines') {
-    if (!sharedFallbackMedicines.some((m: any) => m.id === generated.id || (m.name?.toLowerCase() === generated.name?.toLowerCase() && (m.person_name || m.personName) === (generated.person_name || generated.personName)))) {
-      sharedFallbackMedicines.unshift(generated);
-    }
-  } else if (table === 'medicine_logs') {
-    if (!sharedFallbackMedicineLogs.some((l: any) => l.id === generated.id)) {
-      sharedFallbackMedicineLogs.unshift(generated);
-    }
-  } else if (table === 'family_knowledge') {
-    if (!sharedFallbackKnowledge.some((k: any) => k.id === generated.id || k.content === generated.content)) {
-      sharedFallbackKnowledge.unshift(generated);
-    }
-  }
-
-  await syncToCloudStore();
-
-  if (!SUPABASE_URL || token === 'demo-token' || token === SUPABASE_ANON_KEY || token.startsWith('hb-sess-')) return generated;
-  const url = `${SUPABASE_URL}/rest/v1/${table}`;
-  let dbBody = sanitizePayloadForPostgres(toSnakeDbRecord(generated));
-  for (let attempt = 0; attempt < 8; attempt++) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify(dbBody)
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        const missingCol = extractMissingDbColumn(errText);
-        if (missingCol && missingCol in dbBody) {
-          const { [missingCol]: _removed, ...rest } = dbBody;
-          dbBody = rest;
-          continue;
-        }
-        console.warn(`Could not insert into ${table}: ${errText}`);
-        return generated;
-      }
-      const data = await res.json();
-      const row = Array.isArray(data) ? data[0] : (data || generated);
-      return { ...generated, ...(row || {}) };
-    } catch (e) {
-      console.warn(`Failed insert into ${table}:`, e);
-      return generated;
-    }
+  if (isSupabaseBackendReady()) {
+    const saved = await upsertTableRowDb(table, targetFamilyId, generated);
+    return { ...generated, ...saved };
   }
   return generated;
 };
@@ -920,149 +689,65 @@ function syncLinkedEventReminders(
   }
 }
 
-// Helper: Update row in Supabase REST
+// Helper: Update row in Supabase PostgreSQL (and auto-sync linked event reminders)
 const updateFamilyData = async (table: string, id: string, payload: any, token: string): Promise<any> => {
-  await syncFromCloudStore(true, true);
   const cleanPayload = sanitizePayloadForPostgres(payload);
-  const normTable = normalizeTableName(table);
-  const targetFamilyId = payload.family_id || payload.familyId;
-  let updatedInHousehold = false;
-  if (targetFamilyId) {
-    const household = findHousehold(targetFamilyId);
-    if (household && (household as any)[normTable]) {
-      const arr = (household as any)[normTable] as any[];
+  const targetFamilyId = payload.family_id || payload.familyId || PRIMARY_HOUSEHOLD_ID;
+
+  if (token === 'demo-token' || targetFamilyId === 'demo-family-kumar') {
+    const patchInPlace = (arr: any[]) => {
       const idx = arr.findIndex((x: any) => x.id === id);
-      if (idx >= 0) {
-        const prevTitle = arr[idx]?.title;
-        arr[idx] = { ...arr[idx], ...cleanPayload };
-        if (normTable === 'events') syncLinkedEventReminders(household, id, 'update', arr[idx], prevTitle);
-        updatedInHousehold = true;
-      }
-    }
-  }
-  if (!updatedInHousehold) {
-    for (const h of serverHouseholdStore.values()) {
-      if ((h as any)[normTable]) {
-        const arr = (h as any)[normTable] as any[];
-        const idx = arr.findIndex((x: any) => x.id === id);
-        if (idx >= 0) {
-          const prevTitle = arr[idx]?.title;
-          arr[idx] = { ...arr[idx], ...cleanPayload };
-          if (normTable === 'events') syncLinkedEventReminders(h, id, 'update', arr[idx], prevTitle);
-          updatedInHousehold = true;
-          break;
-        }
-      }
-    }
+      if (idx >= 0) arr[idx] = { ...arr[idx], ...cleanPayload };
+    };
+    if (table === 'events') patchInPlace(sharedFallbackEvents);
+    else if (table === 'groceries') patchInPlace(sharedFallbackGroceries);
+    else if (table === 'bills') patchInPlace(sharedFallbackBills);
+    else if (table === 'expenses') patchInPlace(sharedFallbackExpenses);
+    else if (table === 'reminders') patchInPlace(sharedFallbackReminders);
+    else if (table === 'medicines') patchInPlace(sharedFallbackMedicines);
+    else if (table === 'family_knowledge') patchInPlace(sharedFallbackKnowledge);
+    return cleanPayload;
   }
 
-  if (table === 'events') {
-    const idx = sharedFallbackEvents.findIndex((e: any) => e.id === id);
-    if (idx >= 0) sharedFallbackEvents[idx] = { ...sharedFallbackEvents[idx], ...cleanPayload };
-  } else if (table === 'groceries') {
-    const idx = sharedFallbackGroceries.findIndex((g: any) => g.id === id);
-    if (idx >= 0) sharedFallbackGroceries[idx] = { ...sharedFallbackGroceries[idx], ...cleanPayload };
-  } else if (table === 'bills') {
-    const idx = sharedFallbackBills.findIndex((b: any) => b.id === id);
-    if (idx >= 0) sharedFallbackBills[idx] = { ...sharedFallbackBills[idx], ...cleanPayload };
-  } else if (table === 'expenses') {
-    const idx = sharedFallbackExpenses.findIndex((x: any) => x.id === id);
-    if (idx >= 0) sharedFallbackExpenses[idx] = { ...sharedFallbackExpenses[idx], ...cleanPayload };
-  } else if (table === 'reminders') {
-    const idx = sharedFallbackReminders.findIndex((r: any) => r.id === id);
-    if (idx >= 0) sharedFallbackReminders[idx] = { ...sharedFallbackReminders[idx], ...cleanPayload };
-  } else if (table === 'medicines') {
-    const idx = sharedFallbackMedicines.findIndex((m: any) => m.id === id);
-    if (idx >= 0) sharedFallbackMedicines[idx] = { ...sharedFallbackMedicines[idx], ...cleanPayload };
-  } else if (table === 'family_knowledge') {
-    const idx = sharedFallbackKnowledge.findIndex((k: any) => k.id === id);
-    if (idx >= 0) sharedFallbackKnowledge[idx] = { ...sharedFallbackKnowledge[idx], ...cleanPayload };
-  }
-
-  await syncToCloudStore();
-
-  if (!SUPABASE_URL || token === 'demo-token' || token === SUPABASE_ANON_KEY || token.startsWith('hb-sess-')) return cleanPayload;
-  const url = `${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`;
-  let dbBody = sanitizePayloadForPostgres(toSnakeDbRecord(cleanPayload));
-  for (let attempt = 0; attempt < 8; attempt++) {
-    try {
-      const res = await fetch(url, {
-        method: 'PATCH',
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify(dbBody)
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        const missingCol = extractMissingDbColumn(errText);
-        if (missingCol && missingCol in dbBody) {
-          const { [missingCol]: _removed, ...rest } = dbBody;
-          dbBody = rest;
-          continue;
-        }
-        console.warn(`Could not update in ${table}: ${errText}`);
-        return cleanPayload;
-      }
-      const data = await res.json();
-      const row = Array.isArray(data) ? data[0] : data;
-      return { ...cleanPayload, ...(row || {}) };
-    } catch (e) {
-      console.warn(`Failed update into ${table}:`, e);
-      return cleanPayload;
+  if (isSupabaseBackendReady()) {
+    const prevRow = table === 'events' ? await getRowByIdDb('events', targetFamilyId, id) : null;
+    const updated = await patchTableRowDb(table, targetFamilyId, id, cleanPayload);
+    if (table === 'events') {
+      await syncLinkedEventRemindersDb(targetFamilyId, id, 'update', updated, prevRow?.title);
     }
+    return { ...cleanPayload, ...updated };
   }
   return cleanPayload;
 };
 
-// Helper: Delete row from Supabase REST
-const deleteFamilyData = async (table: string, id: string, token: string): Promise<boolean> => {
-  await syncFromCloudStore(true, true);
-  deletedItemIds.add(id);
-  const normTable = normalizeTableName(table);
-  for (const h of serverHouseholdStore.values()) {
-    if ((h as any)[normTable]) {
-      const arr = (h as any)[normTable] as any[];
-      const idx = arr.findIndex((x: any) => x.id === id);
-      if (idx >= 0) {
-        const removedTitle = arr[idx]?.title;
-        arr.splice(idx, 1);
-        if (normTable === 'events') syncLinkedEventReminders(h, id, 'delete', undefined, removedTitle);
-      }
+// Helper: Delete row in Supabase PostgreSQL (and auto-delete linked event reminders / storage files)
+const deleteFamilyData = async (table: string, id: string, token: string, familyId?: string): Promise<boolean> => {
+  const targetFamilyId = familyId || PRIMARY_HOUSEHOLD_ID;
+
+  if (token === 'demo-token' || targetFamilyId === 'demo-family-kumar') {
+    const removeInPlace = (arr: any[]) => {
+      const idx = arr.findIndex((item: any) => item.id === id);
+      if (idx >= 0) arr.splice(idx, 1);
+    };
+    if (table === 'events') removeInPlace(sharedFallbackEvents);
+    else if (table === 'groceries') removeInPlace(sharedFallbackGroceries);
+    else if (table === 'bills') removeInPlace(sharedFallbackBills);
+    else if (table === 'expenses') removeInPlace(sharedFallbackExpenses);
+    else if (table === 'reminders') removeInPlace(sharedFallbackReminders);
+    else if (table === 'medicines') removeInPlace(sharedFallbackMedicines);
+    else if (table === 'family_knowledge') removeInPlace(sharedFallbackKnowledge);
+    return true;
+  }
+
+  if (isSupabaseBackendReady()) {
+    const prevRow = table === 'events' ? await getRowByIdDb('events', targetFamilyId, id) : null;
+    const ok = await deleteTableRowDb(table, targetFamilyId, id);
+    if (ok && table === 'events') {
+      await syncLinkedEventRemindersDb(targetFamilyId, id, 'delete', undefined, prevRow?.title);
     }
+    return ok;
   }
-
-  const removeInPlace = (arr: any[]) => {
-    const idx = arr.findIndex((item: any) => item.id === id);
-    if (idx >= 0) arr.splice(idx, 1);
-  };
-  if (table === 'events') removeInPlace(sharedFallbackEvents);
-  else if (table === 'groceries') removeInPlace(sharedFallbackGroceries);
-  else if (table === 'bills') removeInPlace(sharedFallbackBills);
-  else if (table === 'expenses') removeInPlace(sharedFallbackExpenses);
-  else if (table === 'reminders') removeInPlace(sharedFallbackReminders);
-  else if (table === 'medicines') removeInPlace(sharedFallbackMedicines);
-  else if (table === 'family_knowledge') removeInPlace(sharedFallbackKnowledge);
-
-  await syncToCloudStore();
-
-  if (!SUPABASE_URL || token === 'demo-token' || token === SUPABASE_ANON_KEY || token.startsWith('hb-sess-')) return true;
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`, {
-      method: 'DELETE',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${token}`
-      }
-    });
-    return res.ok;
-  } catch (err) {
-    console.error(`Error deleting from ${table}:`, err);
-    return false;
-  }
+  return true;
 };
 
 // Helper: Optional local Ollama inference fallback
@@ -1097,46 +782,75 @@ app.get('/api/health', (req, res) => {
     version: '2.0.0',
     llmConfigured: Boolean(GEMINI_API_KEY || OPENAI_API_KEY),
     provider: GEMINI_API_KEY ? 'Google Gemini' : OPENAI_API_KEY ? 'OpenAI' : 'None',
-    supabaseConnected: Boolean(SUPABASE_URL && SUPABASE_ANON_KEY),
+    supabaseConnected: isSupabaseBackendReady(),
+    storageBackend: isSupabaseBackendReady() ? 'supabase-postgres' : 'unconfigured',
     timestamp: new Date().toISOString()
   });
 });
 
-// Helper: Stream-based text extractor for standard text PDFs without requiring external cloud API keys
+// Helper: Stream-based text extractor for standard & FlateDecode-compressed PDFs without external cloud keys
 const extractPdfTextFallback = (buffer: Buffer): string => {
   const binary = buffer.toString('latin1');
   const chunks: string[] = [];
   const isReadableChunk = (str: string): boolean => {
-    if (!str || str.length < 2) return false;
-    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-    return (printable.length / str.length) >= 0.7;
+    if (!str || str.length < 1) return false;
+    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+    return (printable.length / str.length) >= 0.65;
   };
 
-  const tjRegex = /\(([^)]+)\)\s*(?:Tj|'|")/g;
-  let m: RegExpExecArray | null;
-  while ((m = tjRegex.exec(binary)) !== null) {
-    if (m[1].length > 1 && isReadableChunk(m[1])) {
-      chunks.push(sanitizeTextForPostgres(m[1]));
+  const extractFromStreamText = (text: string) => {
+    const tjRegex = /\(([^)\\]*(?:\\.[^)\\]*)*)\)\s*(?:Tj|'|")/g;
+    let m: RegExpExecArray | null;
+    while ((m = tjRegex.exec(text)) !== null) {
+      const unescaped = m[1].replace(/\\([()\\])/g, '$1');
+      if (unescaped.trim().length >= 1 && isReadableChunk(unescaped)) {
+        chunks.push(sanitizeTextForPostgres(unescaped));
+      }
     }
-  }
-  const tjArray = /\[([^\]]+)\]\s*TJ/g;
-  while ((m = tjArray.exec(binary)) !== null) {
-    const inner = m[1];
-    const parenMatches = inner.match(/\(([^)]+)\)/g);
-    if (parenMatches) {
-      for (const p of parenMatches) {
-        const raw = p.slice(1, -1);
-        if (isReadableChunk(raw)) {
-          chunks.push(sanitizeTextForPostgres(raw));
+    const tjArray = /\[([^\]]+)\]\s*TJ/g;
+    while ((m = tjArray.exec(text)) !== null) {
+      const inner = m[1];
+      const parenMatches = inner.match(/\(([^)\\]*(?:\\.[^)\\]*)*)\)/g);
+      if (parenMatches) {
+        let joined = '';
+        for (const p of parenMatches) {
+          const raw = p.slice(1, -1).replace(/\\([()\\])/g, '$1');
+          joined += raw;
         }
+        if (joined.trim().length >= 1 && isReadableChunk(joined)) {
+          chunks.push(sanitizeTextForPostgres(joined));
+        }
+      }
+    }
+  };
+
+  // 1. Decompress FlateDecode / zlib streams (used by Chrome, Word, Google Docs, utility bills, certificates)
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = streamRegex.exec(binary)) !== null) {
+    const rawBytes = Buffer.from(sm[1], 'latin1');
+    try {
+      const inflated = zlib.inflateSync(rawBytes).toString('latin1');
+      extractFromStreamText(inflated);
+    } catch {
+      try {
+        const inflatedRaw = zlib.inflateRawSync(rawBytes).toString('latin1');
+        extractFromStreamText(inflatedRaw);
+      } catch {
+        extractFromStreamText(sm[1]);
       }
     }
   }
 
-  const combined = chunks.join(' ').replace(/\\([()\\])/g, '$1').replace(/\s+/g, ' ').trim();
+  // 2. Also scan top-level uncompressed PDF content
+  if (chunks.length === 0) {
+    extractFromStreamText(binary);
+  }
+
+  const combined = chunks.join(' ').replace(/\s+/g, ' ').trim();
   const sanitized = sanitizeTextForPostgres(combined);
-  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-  if (sanitized.length < 15 || (printableOverall.length / (sanitized.length || 1)) < 0.7) {
+  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+  if (sanitized.length < 10 || (printableOverall.length / (sanitized.length || 1)) < 0.65) {
     return '';
   }
   return sanitized;
@@ -1419,443 +1133,144 @@ app.post('/api/ai/reset-demo-state', (req: Request, res: Response) => {
   res.json({ success: true, message: 'Demo fallback state successfully reset' });
 });
 
-// --- Multi-User Family Authentication & Permissions Management ---
+// --- Multi-User Family Authentication & Permissions Management (Supabase Auth + Postgres) ---
 // POST /api/auth/signup: Register a user account and bind to a household
 app.post('/api/auth/signup', async (req: Request, res: Response): Promise<void> => {
   try {
-    await syncFromCloudStore(true, true);
-    const { email, password, name, familyName = 'Family Household', inviteCode, relation = 'Member', role = 'Member', mode = 'join' } = req.body;
+    const { email, password, name, familyName = 'Family Household', inviteCode, relation = 'Member', role = 'Member', mode = 'join', phone = '' } = req.body;
     if (!email || !name) {
       res.status(400).json({ error: 'Name and email are required.' });
       return;
     }
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanCode = inviteCode ? String(inviteCode).trim().toUpperCase() : '';
-
-    let household: HouseholdStoreItem;
-    let userRole = role;
-
-    if (mode === 'join' || cleanCode || cleanCode === 'HB-849201') {
-      household = findHousehold(undefined, cleanCode || 'HB-849201');
-      userRole = role || 'Member';
-    } else {
-      const targetFamilyId = 'fam-' + crypto.randomUUID().slice(0, 8);
-      const targetFamilyName = familyName || `${name}'s Household`;
-      const finalInviteCode = 'HB-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-      userRole = 'Admin';
-      household = {
-        id: targetFamilyId,
-        name: targetFamilyName,
-        inviteCode: finalInviteCode,
-        createdBy: cleanEmail,
-        members: []
-      };
-      serverHouseholdStore.set(targetFamilyId, household);
+    if (isSupabaseBackendReady()) {
+      const result = await authenticateOrProvisionSupabaseUser({
+        email: String(email),
+        password: password ? String(password) : undefined,
+        name: String(name),
+        familyName: String(familyName || 'Family Household'),
+        inviteCode: inviteCode ? String(inviteCode) : undefined,
+        relation: String(relation || 'Member'),
+        role: String(role || 'Member'),
+        mode: mode === 'create' ? 'create' : 'join',
+        phone: String(phone || '')
+      });
+      res.json({
+        success: true,
+        token: result.accessToken,
+        access_token: result.accessToken,
+        refresh_token: result.refreshToken,
+        user: result.user
+      });
+      return;
     }
-
-    const userId = 'usr-' + crypto.randomUUID().slice(0, 8);
-    const newUser: ServerUser = {
-      id: userId,
-      email: cleanEmail,
-      name: String(name).trim(),
-      avatar: '👨‍💼',
-      role: userRole,
-      relation: relation || 'Member',
-      familyId: household.id,
-      familyName: household.name,
-      inviteCode: household.inviteCode
-    };
-
-    serverRegisteredUsers.set(cleanEmail, newUser);
-
-    const existingIdx = household.members.findIndex(m => m.email.toLowerCase() === cleanEmail);
-    const memberRecord = {
-      id: 'm-' + userId,
-      userId,
-      name: newUser.name,
-      relation: newUser.relation,
-      role: newUser.role,
-      email: cleanEmail,
-      phone: req.body?.phone || ''
-    };
-    if (existingIdx >= 0) {
-      household.members[existingIdx] = memberRecord;
-    } else {
-      household.members.push(memberRecord);
-    }
-
-    const token = generateSessionToken(newUser);
-    serverSessions.set(token, {
-      token,
-      user: newUser,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
-    });
-
-    await syncToCloudStore();
-
-    res.json({
-      success: true,
-      token,
-      access_token: token,
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        avatar: newUser.avatar,
-        role: newUser.role,
-        relation: newUser.relation,
-        familyId: newUser.familyId,
-        familyName: newUser.familyName,
-        inviteCode: newUser.inviteCode
-      }
-    });
+    res.status(503).json({ error: 'Supabase authentication is not configured.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Registration failed.' });
+    res.status(400).json({ error: err.message || 'Registration failed.' });
   }
 });
 
 // POST /api/auth/login: Authenticate member account
 app.post('/api/auth/login', async (req: Request, res: Response): Promise<void> => {
   try {
-    await syncFromCloudStore(true, true);
     const { email, password } = req.body;
     if (!email) {
       res.status(400).json({ error: 'Email is required.' });
       return;
     }
-    const cleanEmail = String(email).trim().toLowerCase();
-
-    let user = serverRegisteredUsers.get(cleanEmail);
-    if (!user) {
-      if (cleanEmail === 'harleysham6925@gmail.com' || cleanEmail.includes('harleysham')) {
-        user = {
-          id: 'usr-father-sham',
-          email: cleanEmail,
-          name: 'sham',
-          avatar: '👨‍💼',
-          role: 'Admin',
-          relation: 'Father / Dad',
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: 'Family Household',
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      } else if (cleanEmail === 'shamsampth06@gmail.com' || cleanEmail.includes('shamsampth')) {
-        user = {
-          id: 'usr-son-sha',
-          email: cleanEmail,
-          name: 'sha',
-          avatar: '👦',
-          role: 'Member',
-          relation: 'Son',
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: 'Family Household',
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      } else if (cleanEmail.includes('sneha')) {
-        user = {
-          id: 'usr-sister-sneha',
-          email: cleanEmail,
-          name: 'sneha',
-          avatar: '👧',
-          role: 'Member',
-          relation: 'Sister',
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: 'Family Household',
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      } else {
-        const autoName = cleanEmail.split('@')[0].replace(/[._-]/g, ' ');
-        const capitalized = autoName.charAt(0).toUpperCase() + autoName.slice(1);
-        user = {
-          id: 'usr-' + crypto.randomUUID().slice(0, 8),
-          email: cleanEmail,
-          name: capitalized,
-          avatar: '👨‍💼',
-          role: 'Member',
-          relation: 'Member',
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: 'Family Household',
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      }
+    if (isSupabaseBackendReady()) {
+      const result = await authenticateOrProvisionSupabaseUser({
+        email: String(email),
+        password: password ? String(password) : undefined,
+        mode: 'login'
+      });
+      res.json({
+        success: true,
+        token: result.accessToken,
+        access_token: result.accessToken,
+        refresh_token: result.refreshToken,
+        user: result.user
+      });
+      return;
     }
-
-    const household = findHousehold(user.familyId, user.inviteCode);
-    if (household) {
-      const existingIdx = household.members.findIndex(m => m.email.toLowerCase() === cleanEmail);
-      const memberRecord = {
-        id: 'm-' + user.id,
-        userId: user.id,
-        name: user.name,
-        relation: user.relation || 'Member',
-        role: user.role || 'Member',
-        email: cleanEmail
-      };
-      if (existingIdx >= 0) {
-        household.members[existingIdx] = { ...household.members[existingIdx], ...memberRecord };
-      } else {
-        household.members.push(memberRecord);
-      }
-    }
-
-    const token = generateSessionToken(user);
-    serverSessions.set(token, {
-      token,
-      user,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
-    });
-
-    await syncToCloudStore();
-
-    res.json({
-      success: true,
-      token,
-      access_token: token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        role: user.role,
-        relation: user.relation,
-        familyId: user.familyId,
-        familyName: user.familyName,
-        inviteCode: user.inviteCode
-      }
-    });
+    res.status(503).json({ error: 'Supabase authentication is not configured.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Login failed.' });
+    res.status(401).json({ error: err.message || 'Login failed.' });
   }
 });
 
 // POST /api/auth/google: Google Account authentication and household join/create
 app.post('/api/auth/google', async (req: Request, res: Response): Promise<void> => {
   try {
-    await syncFromCloudStore(true, true);
     const { email, name, inviteCode, relation = 'Member', role = 'Member', mode = 'create' } = req.body;
     if (!email) {
       res.status(400).json({ error: 'Google account email is required.' });
       return;
     }
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanName = String(name || cleanEmail.split('@')[0]).trim();
-    const cleanCode = inviteCode ? String(inviteCode).trim().toUpperCase() : '';
-
-    let user = serverRegisteredUsers.get(cleanEmail);
-    let household: HouseholdStoreItem;
-
-    if (user) {
-      if (cleanCode && (mode === 'join' || user.inviteCode !== cleanCode)) {
-        household = findHousehold(undefined, cleanCode);
-        user.familyId = household.id;
-        user.familyName = household.name;
-        user.inviteCode = household.inviteCode;
-        if (relation) user.relation = relation;
-        if (role) user.role = role as UserRole;
-      } else if (mode === 'create' && !cleanEmail.includes('sham') && !cleanEmail.includes('sneha')) {
-        const targetFamilyId = 'fam-' + crypto.randomUUID().slice(0, 8);
-        const targetFamilyName = `${cleanName}'s Household`;
-        const finalInviteCode = 'HB-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-        household = {
-          id: targetFamilyId,
-          name: targetFamilyName,
-          inviteCode: finalInviteCode,
-          createdBy: cleanEmail,
-          members: []
-        };
-        serverHouseholdStore.set(targetFamilyId, household);
-        user.familyId = household.id;
-        user.familyName = household.name;
-        user.inviteCode = household.inviteCode;
-        user.role = 'Admin';
-        if (relation) user.relation = relation;
-      } else {
-        household = findHousehold(user.familyId, user.inviteCode);
-      }
-      if (name) user.name = cleanName;
-      if (cleanEmail === 'harleysham6925@gmail.com') {
-        user.role = 'Admin';
-        user.relation = 'Father / Dad';
-        user.familyId = PRIMARY_HOUSEHOLD_ID;
-        user.familyName = 'Family Household';
-        user.inviteCode = PRIMARY_INVITE_CODE;
-      } else if (cleanEmail === 'shamsampth06@gmail.com') {
-        user.role = 'Member';
-        user.relation = 'Son';
-        user.familyId = PRIMARY_HOUSEHOLD_ID;
-        user.familyName = 'Family Household';
-        user.inviteCode = PRIMARY_INVITE_CODE;
-      } else if (cleanEmail.includes('sneha')) {
-        user.role = 'Member';
-        user.relation = 'Sister';
-        user.familyId = PRIMARY_HOUSEHOLD_ID;
-        user.familyName = 'Family Household';
-        user.inviteCode = PRIMARY_INVITE_CODE;
-      }
-    } else {
-      if (cleanEmail === 'harleysham6925@gmail.com') {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      } else if (cleanEmail === 'shamsampth06@gmail.com') {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      } else if (cleanEmail.includes('sneha')) {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      } else if (cleanCode) {
-        household = findHousehold(undefined, cleanCode);
-      } else if (mode === 'create' || !cleanCode) {
-        const targetFamilyId = 'fam-' + crypto.randomUUID().slice(0, 8);
-        const targetFamilyName = `${cleanName}'s Household`;
-        const finalInviteCode = 'HB-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-        household = {
-          id: targetFamilyId,
-          name: targetFamilyName,
-          inviteCode: finalInviteCode,
-          createdBy: cleanEmail,
-          members: []
-        };
-        serverHouseholdStore.set(targetFamilyId, household);
-      } else {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      }
-
-      const userId = 'usr-' + crypto.randomUUID().slice(0, 8);
-      const isFather = cleanEmail === 'harleysham6925@gmail.com';
-      const isSon = cleanEmail === 'shamsampth06@gmail.com';
-      const isSister = cleanEmail.includes('sneha');
-      user = {
-        id: isFather ? 'usr-father-sham' : (isSon ? 'usr-son-sha' : (isSister ? 'usr-sister-sneha' : userId)),
-        email: cleanEmail,
-        name: cleanName,
-        avatar: isSon ? '👦' : (isSister ? '👧' : '👨‍💼'),
-        role: isFather ? 'Admin' : (isSon || isSister ? 'Member' : (cleanCode ? (role as UserRole || 'Member') : 'Admin')),
-        relation: isFather ? 'Father / Dad' : (isSon ? 'Son' : (isSister ? 'Sister' : (relation || (cleanCode ? 'Member' : 'Father')))),
-        familyId: household.id,
-        familyName: household.name,
-        inviteCode: household.inviteCode
-      };
-      serverRegisteredUsers.set(cleanEmail, user);
+    if (isSupabaseBackendReady()) {
+      const result = await authenticateOrProvisionSupabaseUser({
+        email: String(email),
+        name: name ? String(name) : undefined,
+        inviteCode: inviteCode ? String(inviteCode) : undefined,
+        relation: String(relation || 'Member'),
+        role: String(role || 'Member'),
+        mode: inviteCode ? 'join' : (mode === 'join' ? 'join' : 'create'),
+        isGoogle: true
+      });
+      res.json({
+        success: true,
+        token: result.accessToken,
+        access_token: result.accessToken,
+        refresh_token: result.refreshToken,
+        user: result.user
+      });
+      return;
     }
-
-    const existingIdx = household.members.findIndex(m => m.email?.toLowerCase() === cleanEmail);
-    const memberRecord = {
-      id: 'm-' + user.id,
-      userId: user.id,
-      name: user.name,
-      relation: user.relation,
-      role: user.role,
-      email: cleanEmail,
-      phone: ''
-    };
-    if (existingIdx >= 0) {
-      household.members[existingIdx] = { ...household.members[existingIdx], ...memberRecord };
-    } else {
-      household.members.push(memberRecord);
-    }
-    household.members = dedupeServerMembers(household.members);
-
-    const token = generateSessionToken(user);
-    serverSessions.set(token, {
-      token,
-      user,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
-    });
-
-    await syncToCloudStore();
-
-    res.json({
-      success: true,
-      token,
-      access_token: token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        role: user.role,
-        relation: user.relation,
-        familyId: user.familyId,
-        familyName: user.familyName,
-        inviteCode: user.inviteCode
-      }
-    });
+    res.status(503).json({ error: 'Supabase authentication is not configured.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Google authentication failed.' });
+    res.status(400).json({ error: err.message || 'Google authentication failed.' });
   }
 });
 
 // GET /api/auth/me: Retrieve current authenticated profile
-app.get('/api/auth/me', authenticateUser, (req: Request, res: Response): void => {
+app.get('/api/auth/me', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   const user = req.user!;
-  const cleanEmail = user.email ? user.email.toLowerCase() : '';
-  const registered = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
-  const household = findHousehold(registered?.familyId || user.familyId, registered?.inviteCode || user.inviteCode);
-
   res.json({
     success: true,
     user: {
-      id: registered?.id || user.id,
-      name: registered?.name || user.name,
-      email: registered?.email || user.email,
-      avatar: registered?.avatar || '👨‍💼',
-      role: registered?.role || user.role || 'Member',
-      relation: registered?.relation || user.relation || 'Member',
-      familyId: household.id,
-      familyName: household.name,
-      inviteCode: household.inviteCode
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      avatar: '👨‍💼',
+      role: user.role || 'Member',
+      relation: user.relation || 'Member',
+      familyId: user.familyId,
+      familyName: user.familyName || 'Family Household',
+      inviteCode: user.inviteCode || PRIMARY_INVITE_CODE
     }
   });
 });
 
-// GET /api/family/hub: Retrieve household details and all connected family accounts (READ-ONLY for existing members)
+// GET /api/family/hub: Retrieve household details and all connected family accounts (PostgreSQL)
 app.get('/api/family/hub', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   const user = req.user!;
-
   try {
-    await syncFromCloudStore(true, false);
-
-    let household = findHousehold(user.familyId, (req.query?.code as string) || user.inviteCode);
-
-    // Only write to cloud store if this authenticated user is genuinely missing from the roster
-    const cleanUserEmail = user.email ? user.email.toLowerCase() : '';
-    if (cleanUserEmail && household) {
-      const existingIdx = household.members.findIndex(m => m.email?.toLowerCase() === cleanUserEmail);
-      if (existingIdx < 0) {
-        await syncFromCloudStore(true, true);
-        household = findHousehold(user.familyId, (req.query?.code as string) || user.inviteCode);
-        if (!household.members.some(m => m.email?.toLowerCase() === cleanUserEmail)) {
-          household.members.push({
-            id: 'm-' + user.id,
-            userId: user.id,
-            name: user.name,
-            relation: user.relation || 'Member',
-            role: user.role || 'Member',
-            email: cleanUserEmail
-          });
-          household.members = dedupeServerMembers(household.members);
-          await syncToCloudStore();
-        }
-      }
-    }
-
-    const cleanMembers = dedupeServerMembers(household.members);
+    const snapshot = await fetchHouseholdSnapshotDb(user.familyId, user);
+    const cleanMembers = dedupeServerMembers(snapshot.members);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       success: true,
-      familyId: household.id,
-      familyName: household.name,
-      inviteCode: household.inviteCode,
+      familyId: snapshot.familyId,
+      familyName: snapshot.familyName,
+      inviteCode: snapshot.inviteCode,
       currentUser: {
         id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
         relation: user.relation || 'Member',
-        familyId: household.id,
-        familyName: household.name,
-        inviteCode: household.inviteCode
+        familyId: snapshot.familyId,
+        familyName: snapshot.familyName,
+        inviteCode: snapshot.inviteCode
       },
       members: cleanMembers
     });
@@ -1869,65 +1284,67 @@ app.get('/api/family/hub', authenticateUser, async (req: Request, res: Response)
 app.post('/api/family/join', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   const user = req.user!;
   const { inviteCode, relation = 'Member', role = 'Member' } = req.body;
-
   if (!inviteCode) {
     res.status(400).json({ error: 'Family invitation code is required.' });
     return;
   }
-
-  const cleanCode = String(inviteCode).trim().toUpperCase();
-
-  await syncFromCloudStore(true, true);
-  const household = findHousehold(undefined, cleanCode);
-
-  const existingIdx = household.members.findIndex(m => m.email?.toLowerCase() === user.email?.toLowerCase());
-  const memberEntry = {
-    id: `m_${user.id}`,
-    userId: user.id,
-    name: user.name,
-    relation,
-    role,
-    email: user.email
-  };
-  if (existingIdx >= 0) {
-    household.members[existingIdx] = memberEntry;
-  } else {
-    household.members.push(memberEntry);
+  try {
+    const joined = await joinHouseholdDb(user, String(inviteCode), String(relation), String(role));
+    res.json({ success: true, ...joined });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to join household.' });
   }
-
-  await syncToCloudStore();
-
-  res.json({
-    success: true,
-    familyId: household.id,
-    familyName: household.name,
-    inviteCode: household.inviteCode,
-    relation,
-    role
-  });
 });
 
 // PATCH /api/family/member-role: Admin promotes or demotes member roles
 app.patch('/api/family/member-role', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   const user = req.user!;
   const { memberId, newRole } = req.body;
-
   if (user.role !== 'Admin') {
     res.status(403).json({ error: 'Only Family Admins can manage household roles.' });
     return;
   }
-
-  await syncFromCloudStore(true, true);
-  const fam = findHousehold(user.familyId);
-  if (fam) {
-    const member = fam.members.find(m => m.id === memberId || m.userId === memberId);
-    if (member) {
-      member.role = newRole;
-    }
+  try {
+    await updateMemberRoleDb(user.familyId, String(memberId), String(newRole));
+    res.json({ success: true, memberId, newRole });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update role.' });
   }
+});
 
-  await syncToCloudStore();
-  res.json({ success: true, memberId, newRole });
+// POST /api/documents/signed-url: Generate household-scoped signed URL for private Supabase Storage file
+app.post('/api/documents/signed-url', authenticateUser, async (req: Request, res: Response): Promise<void> => {
+  const user = req.user!;
+  const { storagePath, expiresIn = 300 } = req.body || {};
+  if (!storagePath) {
+    res.status(400).json({ error: 'storagePath is required.' });
+    return;
+  }
+  try {
+    const signedUrl = await createSignedDocumentUrlDb(user.familyId, String(storagePath), Number(expiresIn) || 300);
+    res.json({ success: true, signedUrl });
+  } catch (err: any) {
+    const status = String(err.message || '').includes('Unauthorized') ? 403 : 400;
+    res.status(status).json({ error: err.message || 'Could not sign document URL.' });
+  }
+});
+
+// POST /api/documents/upload: Authenticated server-side fallback for private Supabase Storage uploads
+app.post('/api/documents/upload', authenticateUser, async (req: Request, res: Response): Promise<void> => {
+  const user = req.user!;
+  const { storagePath, fileBase64, mimeType } = req.body || {};
+  if (!storagePath || !fileBase64) {
+    res.status(400).json({ error: 'storagePath and fileBase64 are required.' });
+    return;
+  }
+  try {
+    const buffer = Buffer.from(String(fileBase64), 'base64');
+    const uploaded = await uploadDocumentBufferDb(user.familyId, String(storagePath), buffer, String(mimeType || 'application/octet-stream'));
+    res.json({ success: true, ...uploaded });
+  } catch (err: any) {
+    const status = String(err.message || '').includes('Unauthorized') ? 403 : 500;
+    res.status(status).json({ error: err.message || 'Document upload failed.' });
+  }
 });
 
 const normalizeTableName = (table: string): string => {
@@ -1945,213 +1362,190 @@ const normalizeTableName = (table: string): string => {
   return t;
 };
 
-// POST /api/family/item: Add or update a shared household item (groceries, expenses, bills, events, reminders, documents, memories, medicines)
+// POST /api/family/item: Add or update a household item directly in Supabase PostgreSQL
 app.post('/api/family/item', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   const user = req.user!;
   const body = req.body || {};
   const table = (body.table || req.query.table) as string;
-  const item = body.item || body.data;
-  const familyId = (body.familyId || req.query.familyId) as string;
+  const rawItem = body.item || body.data;
 
-  if (!table || !item) {
+  if (!table || !rawItem) {
     res.status(400).json({ error: 'Table and valid item are required.' });
     return;
   }
 
-  await syncFromCloudStore(true, true);
-  const household = findHousehold(familyId || user.familyId);
-  if (!household) {
-    res.status(404).json({ error: 'Household not found.' });
-    return;
-  }
-
+  const safeFamilyId = user.familyId;
+  const item = { ...rawItem };
   const normTable = normalizeTableName(table);
-  if (item && item.id) {
-    deletedItemIds.delete(item.id);
-  }
-  if (!(household as any)[normTable]) {
-    (household as any)[normTable] = [];
-  }
 
-  const targetArray = (household as any)[normTable] as any[];
-  const existingIdx = targetArray.findIndex((x: any) => x.id === item.id);
+  try {
+    if (normTable === 'documents' && typeof item.fileUrl === 'string' && item.fileUrl.startsWith('data:') && item.fileUrl.length > 200000) {
+      res.status(413).json({ error: 'Document file must be stored in private Supabase Storage instead of inline base64.' });
+      return;
+    }
 
-  // Calendar Event Specific RBAC & Metadata Auditing
-  if (normTable === 'events') {
-    if (existingIdx >= 0) {
-      const existingEv = targetArray[existingIdx];
-      // Privacy check: Cannot modify someone else's personal/private event
-      if (existingEv.isPersonal && existingEv.userId !== user.id && existingEv.createdByName !== user.name) {
-        res.status(403).json({ error: 'Unauthorized: Cannot modify a private personal event belonging to another family member.' });
+    if (normTable === 'events') {
+      const existingEv = item.id ? await getRowByIdDb('events', safeFamilyId, String(item.id)) : null;
+      const nowIso = new Date().toISOString();
+
+      if (existingEv) {
+        if (existingEv.isPersonal && existingEv.userId !== user.id && existingEv.createdByName !== user.name) {
+          res.status(403).json({ error: 'Unauthorized: Cannot modify a private personal event belonging to another family member.' });
+          return;
+        }
+        item.lastModifiedByName = user.name;
+        item.lastModifiedByRole = user.role;
+        item.lastModifiedAt = nowIso;
+        const changeAction = (item.date && item.date !== existingEv.date) || (item.time && item.time !== existingEv.time) ? 'rescheduled' : 'updated';
+        const existingHistory = Array.isArray(existingEv.history) ? existingEv.history : [];
+        item.history = [
+          ...existingHistory,
+          {
+            action: changeAction,
+            byName: user.name,
+            byRole: user.role,
+            timestamp: nowIso,
+            details: `${changeAction === 'rescheduled' ? 'Rescheduled' : 'Updated'} by ${user.name} (${user.role})`
+          }
+        ];
+        if (existingEv.rsvps) {
+          item.rsvps = { ...existingEv.rsvps, ...(item.rsvps || {}) };
+        }
+        const mergedEvent = { ...existingEv, ...item, id: existingEv.id };
+        const saved = await upsertTableRowDb('events', safeFamilyId, mergedEvent);
+        await syncLinkedEventRemindersDb(safeFamilyId, existingEv.id, 'update', saved, existingEv.title);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ success: true, item: saved });
+        return;
+      } else {
+        item.id = ensureUuid(item.id);
+        item.userId = item.userId || user.id;
+        item.createdByName = item.createdByName || user.name;
+        item.createdByRole = item.createdByRole || user.role;
+        item.createdAt = item.createdAt || nowIso;
+        item.priority = item.priority || 'Medium';
+        if (!item.rsvps) {
+          item.rsvps = {};
+          const membersList = Array.isArray(item.membersInvolved) ? item.membersInvolved : [user.name];
+          membersList.forEach((m: string) => {
+            item.rsvps[m] = m.toLowerCase() === user.name.toLowerCase() ? 'accepted' : 'pending';
+          });
+        }
+        item.history = [
+          {
+            action: 'created',
+            byName: user.name,
+            byRole: user.role,
+            timestamp: nowIso,
+            details: `Event created by ${user.name} (${user.role})`
+          }
+        ];
+        const saved = await upsertTableRowDb('events', safeFamilyId, item);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ success: true, item: saved });
         return;
       }
+    }
 
-      // Record modifier metadata & audit history
-      const nowIso = new Date().toISOString();
-      item.lastModifiedByName = user.name;
-      item.lastModifiedByRole = user.role;
-      item.lastModifiedAt = nowIso;
-
-      const changeAction = item.date !== existingEv.date || item.time !== existingEv.time ? 'rescheduled' : 'updated';
-      const existingHistory = Array.isArray(existingEv.history) ? existingEv.history : [];
-      item.history = [
-        ...existingHistory,
-        {
-          action: changeAction,
-          byName: user.name,
-          byRole: user.role,
-          timestamp: nowIso,
-          details: `${changeAction === 'rescheduled' ? 'Rescheduled' : 'Updated'} by ${user.name} (${user.role})`
-        }
-      ];
-
-      // Merge RSVPs if member is updating their attendance
-      if (existingEv.rsvps) {
-        item.rsvps = { ...existingEv.rsvps, ...(item.rsvps || {}) };
+    if (['reminders', 'expenses', 'documents'].includes(normTable) && item.id) {
+      const existingItem = await getRowByIdDb(table, safeFamilyId, String(item.id));
+      if (existingItem?.isPersonal && existingItem.userId !== user.id && existingItem.createdByName !== user.name) {
+        res.status(403).json({ error: 'Unauthorized: Cannot modify a private personal item belonging to another family member.' });
+        return;
       }
-
-      targetArray[existingIdx] = { ...existingEv, ...item };
-      syncLinkedEventReminders(household, existingEv.id, 'update', targetArray[existingIdx], existingEv.title);
-    } else {
-      // New Event Creation
-      const nowIso = new Date().toISOString();
+      if (existingItem) {
+        const saved = await patchTableRowDb(table, safeFamilyId, String(item.id), item);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ success: true, item: saved });
+        return;
+      }
       item.userId = item.userId || user.id;
       item.createdByName = item.createdByName || user.name;
-      item.createdByRole = item.createdByRole || user.role;
-      item.createdAt = item.createdAt || nowIso;
-      item.priority = item.priority || 'Medium';
-
-      // Initialize RSVP map
-      if (!item.rsvps) {
-        item.rsvps = {};
-        const membersList = Array.isArray(item.membersInvolved) ? item.membersInvolved : [user.name];
-        membersList.forEach((m: string) => {
-          item.rsvps[m] = m.toLowerCase() === user.name.toLowerCase() ? 'accepted' : 'pending';
-        });
-      }
-
-      // Initialize Change History
-      item.history = [
-        {
-          action: 'created',
-          byName: user.name,
-          byRole: user.role,
-          timestamp: nowIso,
-          details: `Event created by ${user.name} (${user.role})`
-        }
-      ];
-
-      targetArray.unshift(item);
     }
-  } else {
-    if (existingIdx >= 0) {
-      targetArray[existingIdx] = { ...targetArray[existingIdx], ...item };
-    } else {
-      targetArray.unshift(item);
-    }
-  }
 
-  const savedItem = await syncToCloudStore();
-  if (!savedItem) {
-    res.status(503).json({ error: 'Cloud storage is temporarily unavailable. The change was not saved, please try again.' });
-    return;
+    const saved = await upsertTableRowDb(table, safeFamilyId, item);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, item: saved });
+  } catch (err: any) {
+    console.error('POST /api/family/item error:', err);
+    res.status(503).json({ error: err.message || 'Database temporarily unavailable. The change was not saved, please try again.' });
   }
-  res.setHeader('Cache-Control', 'no-store');
-  res.json({ success: true, item });
 });
 
-// DELETE /api/family/item: Remove a shared household item
+// DELETE /api/family/item: Remove a household item from Supabase PostgreSQL (and private Storage if document)
 app.delete('/api/family/item', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   const user = req.user!;
   const body = req.body || {};
   const table = (body.table || req.query.table) as string;
   const id = (body.id || req.query.id) as string;
-  const familyId = (body.familyId || req.query.familyId) as string;
 
   if (!table || !id) {
     res.status(400).json({ error: 'Table and item id are required.' });
     return;
   }
 
-  await syncFromCloudStore(true, true);
-  const household = findHousehold(familyId || user.familyId);
-  if (!household) {
-    res.status(404).json({ error: 'Household not found.' });
-    return;
-  }
-
+  const safeFamilyId = user.familyId;
   const normTable = normalizeTableName(table);
-  const targetArray = (household as any)[normTable] as any[];
 
-  // RBAC & Privacy enforcement for Calendar Events
-  if (normTable === 'events' && targetArray) {
-    const targetEvent = targetArray.find((x: any) => x.id === id);
-    if (targetEvent) {
-      const isOwner = targetEvent.userId === user.id || targetEvent.createdByName === user.name;
-      const isAdmin = user.role === 'Admin' || user.role === 'Parent' || user.role === 'Co-Admin';
-      if (targetEvent.isPersonal && !isOwner) {
-        res.status(403).json({ error: 'Permission denied: Cannot delete private events belonging to another family member.' });
-        return;
+  try {
+    let removedEventTitle: string | undefined;
+    if (normTable === 'events') {
+      const targetEvent = await getRowByIdDb('events', safeFamilyId, String(id));
+      if (targetEvent) {
+        removedEventTitle = targetEvent.title;
+        const isOwner = targetEvent.userId === user.id || targetEvent.createdByName === user.name;
+        const isAdmin = user.role === 'Admin' || user.role === 'Parent' || user.role === 'Co-Admin';
+        if (targetEvent.isPersonal && !isOwner) {
+          res.status(403).json({ error: 'Permission denied: Cannot delete private events belonging to another family member.' });
+          return;
+        }
+        if (!isOwner && !isAdmin) {
+          res.status(403).json({ error: 'Permission denied: Only the event creator or a household Admin can delete this event.' });
+          return;
+        }
       }
-      if (!isOwner && !isAdmin) {
-        res.status(403).json({ error: 'Permission denied: Only the event creator or a household Admin can delete this event.' });
+    } else if (['reminders', 'expenses', 'documents'].includes(normTable)) {
+      const targetItem = await getRowByIdDb(table, safeFamilyId, String(id));
+      if (targetItem?.isPersonal && targetItem.userId !== user.id && targetItem.createdByName !== user.name) {
+        res.status(403).json({ error: 'Permission denied: Cannot delete private items belonging to another family member.' });
         return;
       }
     }
-  }
 
-  deletedItemIds.add(id);
-  if (targetArray) {
-    const idx = targetArray.findIndex((x: any) => x.id === id);
-    if (idx >= 0) {
-      const removedTitle = targetArray[idx]?.title;
-      targetArray.splice(idx, 1);
-      if (normTable === 'events') syncLinkedEventReminders(household, id, 'delete', undefined, removedTitle);
+    const deleted = await deleteTableRowDb(table, safeFamilyId, String(id));
+    if (!deleted) {
+      res.status(503).json({ error: 'Database temporarily unavailable. The item was not deleted, please try again.' });
+      return;
     }
+    if (normTable === 'events') {
+      await syncLinkedEventRemindersDb(safeFamilyId, String(id), 'delete', undefined, removedEventTitle);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, id });
+  } catch (err: any) {
+    console.error('DELETE /api/family/item error:', err);
+    res.status(503).json({ error: err.message || 'Database temporarily unavailable. The item was not deleted, please try again.' });
   }
-
-  const savedDelete = await syncToCloudStore();
-  if (!savedDelete) {
-    res.status(503).json({ error: 'Cloud storage is temporarily unavailable. The item was not deleted, please try again.' });
-    return;
-  }
-  res.setHeader('Cache-Control', 'no-store');
-  res.json({ success: true, id });
 });
 
-// POST /api/family/sync: Multi-device delta synchronization with privacy isolation
+// POST /api/family/sync: Authoritative PostgreSQL household hydration & Realtime catch-up snapshot
 app.post('/api/family/sync', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   const user = req.user!;
-  const familyId = req.body?.familyId || user.familyId;
-
-  await syncFromCloudStore(true, false);
-  const household = findHousehold(familyId, req.body?.inviteCode || user.inviteCode);
-  const cleanMembers = dedupeServerMembers(household?.members || []);
-
-  // Enforce privacy: never leak another member's private events across devices or accounts
-  const userEvents = (household.events || []).filter((e: any) =>
-    !e.isPersonal || e.userId === user.id || e.createdByName === user.name
-  );
-
-  res.setHeader('Cache-Control', 'no-store');
-  res.json({
-    success: true,
-    timestamp: new Date().toISOString(),
-    familyId: household.id,
-    familyName: household.name,
-    inviteCode: household.inviteCode,
-    members: cleanMembers,
-    familyMembers: cleanMembers,
-    groceries: household.groceries || [],
-    expenses: household.expenses || [],
-    reminders: household.reminders || [],
-    events: userEvents,
-    bills: household.bills || [],
-    documents: household.documents || [],
-    memories: household.memories || [],
-    medicines: household.medicines || [],
-    knowledgeList: household.knowledgeList || []
-  });
+  try {
+    const snapshot = await fetchHouseholdSnapshotDb(user.familyId, user);
+    const cleanMembers = dedupeServerMembers(snapshot.members || []);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      success: true,
+      timestamp: new Date().toISOString(),
+      ...snapshot,
+      members: cleanMembers,
+      familyMembers: cleanMembers
+    });
+  } catch (err: any) {
+    console.error('POST /api/family/sync error:', err);
+    res.status(503).json({ error: err.message || 'Could not load family data from Supabase.' });
+  }
 });
 
 // --- RAG & AI Chatbot Query Endpoint (Phase 1) ---
@@ -2234,10 +1628,17 @@ app.post('/api/ai/query', authenticateUser, async (req: Request, res: Response):
     const normalizeClientDocuments = (arr: any[]) => arr.map((d: any) => ({
       ...d,
       file_type: d.file_type || d.fileType,
+      fileType: d.fileType || d.file_type,
       file_size: d.file_size || d.fileSize,
+      fileSize: d.fileSize || d.file_size,
       uploader_name: d.uploader_name || d.uploaderName,
+      uploaderName: d.uploaderName || d.uploader_name,
       upload_date: d.upload_date || d.uploadDate,
-      summary_content: d.summary_content || d.summaryContent
+      uploadDate: d.uploadDate || d.upload_date,
+      expiry_date: d.expiry_date || d.expiryDate,
+      expiryDate: d.expiryDate || d.expiry_date,
+      summary_content: d.summary_content || d.summaryContent,
+      summaryContent: d.summaryContent || d.summary_content
     }));
 
     // Sync client-provided state into shared fallback arrays ONLY when in Demo Mode / Demo Seeded state
@@ -2285,17 +1686,17 @@ app.post('/api/ai/query', authenticateUser, async (req: Request, res: Response):
       documents,
       memories
     ] = await Promise.all([
-      fetchFamilyData('events', user.familyId, token, 'order=date.asc,time.asc&limit=30'),
-      fetchFamilyData('reminders', user.familyId, token, 'order=date_time.asc&limit=30'),
-      fetchFamilyData('groceries', user.familyId, token, 'limit=50'),
-      fetchFamilyData('grocery_history', user.familyId, token, 'order=purchased_at.desc&limit=15'),
-      fetchFamilyData('medicines', user.familyId, token, 'limit=30'),
-      fetchFamilyData('medicine_logs', user.familyId, token, 'order=timestamp.desc&limit=20'),
-      fetchFamilyData('expenses', user.familyId, token, 'order=date.desc&limit=30'),
-      fetchFamilyData('bills', user.familyId, token, 'order=due_date.asc&limit=20'),
-      fetchFamilyData('family_knowledge', user.familyId, token, 'limit=40'),
-      fetchFamilyData('documents', user.familyId, token, 'limit=40'),
-      fetchFamilyData('family_memories', user.familyId, token, 'order=year.desc,date.desc&limit=30')
+      fetchFamilyData('events', user.familyId, token, 'order=date.asc,time.asc&limit=30', user),
+      fetchFamilyData('reminders', user.familyId, token, 'order=date_time.asc&limit=30', user),
+      fetchFamilyData('groceries', user.familyId, token, 'limit=50', user),
+      fetchFamilyData('grocery_history', user.familyId, token, 'order=purchased_at.desc&limit=15', user),
+      fetchFamilyData('medicines', user.familyId, token, 'limit=30', user),
+      fetchFamilyData('medicine_logs', user.familyId, token, 'order=timestamp.desc&limit=20', user),
+      fetchFamilyData('expenses', user.familyId, token, 'order=date.desc&limit=30', user),
+      fetchFamilyData('bills', user.familyId, token, 'order=due_date.asc&limit=20', user),
+      fetchFamilyData('family_knowledge', user.familyId, token, 'limit=40', user),
+      fetchFamilyData('documents', user.familyId, token, 'limit=40', user),
+      fetchFamilyData('family_memories', user.familyId, token, 'order=year.desc,date.desc&limit=30', user)
     ]);
 
     const household = findHousehold(user.familyId, user.inviteCode);
@@ -2495,6 +1896,15 @@ ${familyContext}`;
       /^(?:yes\s+)?(?:please\s+)?(?:(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+the\s+date|\s+existing|\s+and\s+(?:change|chnage|chagne)|\s+to|\s+into)?.*|(?:add\s+(?:as\s+)?)?separate(?:\s+event)?|keep\s+both)$/i.test(cleanQ) ||
       (/\b(?:update|change|chnage)\b/i.test(cleanQ) && /\b(?:it|date|into|to)\b/i.test(cleanQ));
 
+    const scopedDbCallbacks = {
+      insertFamilyData: (t: string, p: any, tk: string) =>
+        insertFamilyData(t, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
+      updateFamilyData: (t: string, id: string, p: any, tk: string) =>
+        updateFamilyData(t, id, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
+      deleteFamilyData: (t: string, id: string, tk: string) =>
+        deleteFamilyData(t, id, tk, user.familyId)
+    };
+
     // 1. If actively answering a multi-turn pending action or conflict prompt, prioritize Cognitive Action Engine
     if ((isConflictResolutionAnswer || (activePending && isAnsweringPendingAction(query || '', activePending))) && (!attachments || attachments.length === 0)) {
       const pendingResult = await processIntelligentAction(
@@ -2514,15 +1924,13 @@ ${familyContext}`;
           conversationHistory,
           attachments
         },
-        {
-          insertFamilyData,
-          updateFamilyData,
-          deleteFamilyData
-        }
+        scopedDbCallbacks
       );
 
       if (pendingResult.handled) {
-        const updatedHousehold = findHousehold(user.familyId, user.inviteCode);
+        const updatedHousehold = isSupabaseBackendReady() && isExplicitNonDemo
+          ? await fetchHouseholdSnapshotDb(user.familyId, user)
+          : findHousehold(user.familyId, user.inviteCode);
         const liveHouseholdEvents = ((updatedHousehold as any)?.events || []).filter((e: any) =>
           !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );
@@ -2576,15 +1984,13 @@ ${familyContext}`;
           conversationHistory,
           attachments
         },
-        {
-          insertFamilyData,
-          updateFamilyData,
-          deleteFamilyData
-        }
+        scopedDbCallbacks
       );
 
       if (cognitiveResult.handled) {
-        const updatedHousehold = findHousehold(user.familyId, user.inviteCode);
+        const updatedHousehold = isSupabaseBackendReady() && isExplicitNonDemo
+          ? await fetchHouseholdSnapshotDb(user.familyId, user)
+          : findHousehold(user.familyId, user.inviteCode);
         const liveHouseholdEvents = ((updatedHousehold as any)?.events || []).filter((e: any) =>
           !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );

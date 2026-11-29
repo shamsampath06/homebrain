@@ -43,7 +43,8 @@ import {
   getAccessToken,
   handleOAuthCallback,
   ensureValidUUID,
-  dedupeMembers
+  dedupeMembers,
+  subscribeToFamilyRealtime
 } from '../lib/supabase';
 import { formatIndiaDateTime, formatINR } from '../lib/display';
 import { SCREEN_META } from '../lib/navigation';
@@ -779,20 +780,39 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     };
 
-    const syncInterval = setInterval(runSync, 6000);
-    const onFocusOrVisible = () => {
-      if (typeof document !== 'undefined' && !document.hidden) {
+    let debounceTimer: number | null = null;
+    let lastVisibleSyncAt = Date.now();
+    const scheduleRealtimeSync = () => {
+      if (!isMounted) return;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
         void runSync();
+      }, 250);
+    };
+
+    // Event-driven Supabase Realtime WebSocket subscription (replaces continuous 6-second polling)
+    const unsubscribeRealtime = subscribeToFamilyRealtime(currentUser.familyId, () => {
+      scheduleRealtimeSync();
+    });
+
+    // Throttled catch-up sync ONLY when returning to a hidden tab after >= 30 seconds away
+    const onVisible = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        const now = Date.now();
+        if (now - lastVisibleSyncAt >= 30000) {
+          lastVisibleSyncAt = now;
+          void runSync();
+        }
       }
     };
-    window.addEventListener('focus', onFocusOrVisible);
-    document.addEventListener('visibilitychange', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onVisible);
 
     return () => {
       isMounted = false;
-      clearInterval(syncInterval);
-      window.removeEventListener('focus', onFocusOrVisible);
-      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      unsubscribeRealtime();
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [isAuthenticated, currentUser?.familyId]);
 
@@ -1071,7 +1091,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdByName: doc.createdByName || currentUser.name
     };
     setDocuments(prev => [newDoc, ...prev]);
-    void persist(() => insertRow('documents', currentUser.familyId, newDoc).then(() => undefined));
+    await persist(() => insertRow('documents', currentUser.familyId, newDoc).then(() => undefined));
   };
 
   const updateDocument = (id: string, updated: Partial<DocumentItem>) => {
@@ -1398,28 +1418,8 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setActiveSubScreen('emergency');
   };
 
-  useEffect(() => {
-    if (!isAuthenticated || !currentUser.familyId) return;
-    const refresh = async () => {
-      try {
-        const data = await loadEmergencyData(currentUser.familyId);
-        // Merge remote data with local-only sessions so a just-triggered SOS (demo/offline)
-        // is not wiped out by an empty remote poll.
-        setEmergencySessions(prev => {
-          const remoteIds = new Set(data.sessions.map(s => s.id));
-          return [...data.sessions, ...prev.filter(s => !remoteIds.has(s.id))];
-        });
-        setEmergencyNotifications(prev => {
-          const remoteIds = new Set(data.notifications.map(n => n.id));
-          return [...data.notifications, ...prev.filter(n => !remoteIds.has(n.id))];
-        });
-      } catch (error) {
-        reportPersistenceError(error);
-      }
-    };
-    const timer = window.setInterval(() => void refresh(), 5000);
-    return () => window.clearInterval(timer);
-  }, [currentUser.familyId, isAuthenticated]);
+  // Emergency sessions & notifications are now synced live via the household Supabase Realtime subscription above
+  // (no continuous 5-second emergency polling loop needed).
 
   const triggerEmergencyAlert = async (location: {
     address: string;

@@ -1,6 +1,6 @@
 // server/index.ts
 import express from "express";
-import { put, list, del } from "@vercel/blob";
+import zlib from "zlib";
 import cors from "cors";
 import dotenv from "dotenv";
 import mammoth from "mammoth";
@@ -846,7 +846,8 @@ function classifyIntentAndExtractEntities(rawQuery) {
     intentName = "get_grocery_list";
     return { operation, module, intentName, entities, confidence: 0.9, rawQuery, normalizedQuery: clean };
   }
-  const isFinanceTopic = /\b(?:bill|bills|billl|electricity\s*bill|eb\s*bill|water\s*bill|internet\s*bill|wifi\s*bill|mobile\s*bill|house\s*bill|rent\s*bill|insurance\s*premium|school\s*fee|expense|expenses|petrol|fuel|salary|budget|income|spend|spent|spending|spendings|transaction|transactions|ledger|paid|payed|eletric|electic|eb\b)\b|₹/i.test(clean) && !/\b(?:remind\s+me|set\s+a\s+reminder|add\s+a\s+reminder|electricity\s+bill\s+reminder|meter\s+reading)\b/i.test(clean) || /^(?:add|spent|record|paid|payed|log)\s+(?:₹|rs\.?|inr\s*)?\s*\d+(?:[.,]\d+)?\s*(?:for|on|towards)?\s+/i.test(clean) || /\b(?:water|electricity|eletric|electic|eb|internet|gas|maintenance|house|rent)\s+billl?s?\s+(?:is\s+)?paid\b/i.test(clean) || /\bi\s+paid\b/i.test(clean) || /(?:i\s+)?(?:need\s+to|have\s+to|got\s+to|must|due\s+to)\s+pay\b/i.test(clean) || /\b(?:pending|unpaid)\s+bills?\b/i.test(clean) || /\b(?:recent\s+transactions|household\s+transactions|transaction\s+history)\b/i.test(clean) || /\b(?:how\s+much\s+(?:have\s+we|did\s+we|has\s+my\s+family|have\s+i|did\s+i|has\s+the\s+family)\s+(?:spent|spend)|total\s+spent|total\s+spending|total\s+expenses?|spending\s+in|spent\s+in)\b/i.test(clean) || clean.includes("eb bill paid nu mark pannunga") || clean.includes("en pending bills enna") || clean.includes("intha expense add pannunga");
+  const isDocumentBillLookup = (/\b(?:find|search|locate|open|view|download|summarize|summarise|summary|read|uploaded|in\s+(?:my\s+|the\s+)?vault|document|pdf|certificate|receipt\s+file)\b/i.test(clean) || /\b(?:on|in|from)\s+(?:my\s+|our\s+|the\s+)?(?:uploaded\s+)?[a-z\s]*bill\b/i.test(clean) || /\bwhat\s+is\s+(?:its|the)\s+(?:due\s+date|total\s+amount)\b/i.test(clean)) && !/\b(?:paid|payed|mark\s+.*\s+paid|add\s+a?\s*bill|record\s+a?\s*bill|pending\s+bills|unpaid\s+bills)\b/i.test(clean);
+  const isFinanceTopic = !isDocumentBillLookup && (/\b(?:bill|bills|billl|electricity\s*bill|eb\s*bill|water\s*bill|internet\s*bill|wifi\s*bill|mobile\s*bill|house\s*bill|rent\s*bill|insurance\s*premium|school\s*fee|expense|expenses|petrol|fuel|salary|budget|income|spend|spent|spending|spendings|transaction|transactions|ledger|paid|payed|eletric|electic|eb\b)\b|₹/i.test(clean) && !/\b(?:remind\s+me|set\s+a\s+reminder|add\s+a\s+reminder|electricity\s+bill\s+reminder|meter\s+reading)\b/i.test(clean) || /^(?:add|spent|record|paid|payed|log)\s+(?:₹|rs\.?|inr\s*)?\s*\d+(?:[.,]\d+)?\s*(?:for|on|towards)?\s+/i.test(clean) || /\b(?:water|electricity|eletric|electic|eb|internet|gas|maintenance|house|rent)\s+billl?s?\s+(?:is\s+)?paid\b/i.test(clean) || /\bi\s+paid\b/i.test(clean) || /(?:i\s+)?(?:need\s+to|have\s+to|got\s+to|must|due\s+to)\s+pay\b/i.test(clean) || /\b(?:pending|unpaid)\s+bills?\b/i.test(clean) || /\b(?:recent\s+transactions|household\s+transactions|transaction\s+history)\b/i.test(clean) || /\b(?:how\s+much\s+(?:have\s+we|did\s+we|has\s+my\s+family|have\s+i|did\s+i|has\s+the\s+family)\s+(?:spent|spend)|total\s+spent|total\s+spending|total\s+expenses?|spending\s+in|spent\s+in)\b/i.test(clean) || clean.includes("eb bill paid nu mark pannunga") || clean.includes("en pending bills enna") || clean.includes("intha expense add pannunga"));
   if (isFinanceTopic) {
     module = "finance";
     const isPaymentPattern = (/\b(?:paid|payed|settled|cleared)\b/i.test(clean) || /\bmark\s+(?:.*?\s+)?as\s+paid\b/i.test(clean) || clean.includes("nu mark pannunga") || /has\s+been\s+paid/i.test(clean) || /is\s+paid/i.test(clean)) && !/(?:need|have|got|must|due)\s+to\s+pay/i.test(clean);
@@ -1126,7 +1127,8 @@ function classifyIntentAndExtractEntities(rawQuery) {
     }
     return { operation, module, intentName, entities, confidence: 0.9, rawQuery, normalizedQuery: clean };
   }
-  const isDocTopic = /\b(?:aadhaar|aadhar|pan\s*card|\bpan\b|passport|licen[cs]e|dl\b|mark\s*sheets?|marksheet|10th|11th|12th|certificate|degree|diploma|voter|insurance\s*policy|bank\s*statement|property|document|documents|pdf|pdfs|vault|\bid\b|id\s*card|ids|college\s*id|school\s*id|student\s*id|employee\s*id|work\s*id|ration\s*card|report|reports|prescription\s*file|resume|biodata|slip|receipt|deed|agreement|record|records)\b/i.test(clean) || /\b(?:save|upload|store)\s+(?:this\s+)?(?:as\s+)?/i.test(clean) || /\bsave\s+to\s+vault\b/i.test(clean) || /\b(?:which|what)\s+category\s+does\b/i.test(clean) || /\bcategory\s+does\s+my\b/i.test(clean) || /\bbelong\s+to\b/i.test(clean) || /\bhow\s+many\s+documents\b/i.test(clean) || /\bcount\s+(?:my\s+|of\s+)?documents\b/i.test(clean) || /\bnames\s+and\s+upload\s+dates\b/i.test(clean) || /\buploaded\s+documents\b/i.test(clean) || /\b(?:remove|delete|erase|drop)\s+(?:the\s+|my\s+)?[a-zA-Z0-9_\s]+(?:\s+id|\s+card|\s+document|\s+marksheet|\s+mark\s*sheet|\s+certificate|\s+record|\s+pdf|\s+file|\s+slip|\s+report)\b/i.test(clean) || clean.includes("en aadhaar card eduthu kudu") || clean.includes("sham oda pan card irukka");
+  const isDocPronounFollowUp = /\b(?:its|it|that\s+(?:document|bill|file|pdf|certificate)|this\s+(?:document|bill|file|pdf|certificate))\b/i.test(clean) && /\b(?:due\s*date|total\s*amount|amount|payable|summarize|summarise|summary|expire|expires|expiry|expiration|valid\s+until|category|uploaded|details)\b/i.test(clean);
+  const isDocTopic = isDocumentBillLookup || isDocPronounFollowUp || /\b(?:aadhaar|aadhar|pan\s*card|\bpan\b|passport|licen[cs]e|dl\b|mark\s*sheets?|marksheet|10th|11th|12th|certificate|degree|diploma|voter|insurance\s*policy|bank\s*statement|property|document|documents|pdf|pdfs|vault|\bid\b|id\s*card|ids|college\s*id|school\s*id|student\s*id|employee\s*id|work\s*id|ration\s*card|report|reports|prescription\s*file|resume|biodata|slip|receipt|deed|agreement|record|records|invoice)\b/i.test(clean) || /\b(?:expire|expires|expiry|expiration|valid\s+(?:until|till|upto|through)|renewal\s+date)\b/i.test(clean) && !/\b(?:medicine|tablet|milk|grocery|groceries|food)\b/i.test(clean) || /\b(?:save|upload|store)\s+(?:this\s+)?(?:as\s+)?/i.test(clean) || /\bsave\s+to\s+vault\b/i.test(clean) || /\b(?:which|what)\s+category\s+does\b/i.test(clean) || /\bcategory\s+does\s+my\b/i.test(clean) || /\bbelong\s+to\b/i.test(clean) || /\bhow\s+many\s+documents\b/i.test(clean) || /\bcount\s+(?:my\s+|of\s+)?documents\b/i.test(clean) || /\bnames\s+and\s+upload\s+dates\b/i.test(clean) || /\buploaded\s+documents\b/i.test(clean) || /\b(?:remove|delete|erase|drop)\s+(?:the\s+|my\s+)?[a-zA-Z0-9_\s]+(?:\s+id|\s+card|\s+document|\s+marksheet|\s+mark\s*sheet|\s+certificate|\s+record|\s+pdf|\s+file|\s+slip|\s+report|\s+bill)\b/i.test(clean) || clean.includes("en aadhaar card eduthu kudu") || clean.includes("sham oda pan card irukka");
   if (isDocTopic) {
     module = "documents";
     if (/aadhaar|aadhar/i.test(clean)) entities.docType = "Aadhaar Card";
@@ -1135,6 +1137,10 @@ function classifyIntentAndExtractEntities(rawQuery) {
     else if (/passport/i.test(clean)) entities.docType = "Passport";
     else if (/mark\s*sheet|marksheet/i.test(clean)) entities.docType = "Marksheet";
     else if (/degree|diploma/i.test(clean)) entities.docType = "Degree Certificate";
+    else if (/certificate/i.test(clean)) entities.docType = "Certificate";
+    else if (/electricity\s*bill|eb\s*bill/i.test(clean)) entities.docType = "Electricity Bill";
+    else if (/water\s*bill/i.test(clean)) entities.docType = "Water Bill";
+    else if (/internet\s*bill|wifi\s*bill|broadband\s*bill/i.test(clean)) entities.docType = "Internet Bill";
     else if (/voter/i.test(clean)) entities.docType = "Voter ID";
     else if (/college\s*id|school\s*id|student\s*id|employee\s*id|\bid\s*card\b|\bid\b/i.test(clean)) entities.docType = "Identity Card";
     else if (/insurance/i.test(clean)) entities.docType = "Insurance Policy";
@@ -1169,10 +1175,20 @@ function classifyIntentAndExtractEntities(rawQuery) {
       }
       return { operation, module, intentName, entities, confidence: 0.96, rawQuery, normalizedQuery: clean };
     }
-    if (/summarize|read\s+this|search\s+for\s+a\s+word/i.test(clean)) {
+    if (/\b(?:summarize|summarise|summary|read\s+this|search\s+for\s+a\s+word|key\s+points)\b/i.test(clean)) {
       operation = "SUMMARIZE";
       intentName = "summarize_document";
-      return { operation, module, intentName, entities, confidence: 0.95, rawQuery, normalizedQuery: clean };
+      return { operation, module, intentName, entities, confidence: 0.96, rawQuery, normalizedQuery: clean };
+    }
+    if (/\b(?:expire|expires|expiry|expiration|valid\s+(?:until|till|upto|through)|renewal\s+date)\b/i.test(clean)) {
+      operation = "READ";
+      intentName = "query_document_expiry";
+      return { operation, module, intentName, entities, confidence: 0.97, rawQuery, normalizedQuery: clean };
+    }
+    if (/\b(?:total\s+amount|amount\s+and\s+due\s+date|due\s+date|bill\s+amount|amount\s+payable|net\s+payable)\b/i.test(clean) || isDocPronounFollowUp && /\b(?:amount|due\s*date|payable)\b/i.test(clean)) {
+      operation = "READ";
+      intentName = "extract_document_info";
+      return { operation, module, intentName, entities, confidence: 0.97, rawQuery, normalizedQuery: clean };
     }
     const renameMatch = clean.match(/^rename\s+(?:the\s+|my\s+)?(?:document\s+|file\s+)?(.+?)\s+(?:to|as|into)\s+(.+)$/i);
     if (renameMatch) {
@@ -1747,11 +1763,11 @@ ${lines}
         }
       }
       const filtered = person ? medicines.filter((m) => (m.person_name || m.personName || "").toLowerCase() === person.toLowerCase()) : medicines;
-      const list2 = filtered.length > 0 ? filtered : medicines;
-      if (list2.length > 0) {
-        const reply2 = `\u{1F48A} **Registered Medication Schedules (${list2.length} active)**:
+      const list = filtered.length > 0 ? filtered : medicines;
+      if (list.length > 0) {
+        const reply2 = `\u{1F48A} **Registered Medication Schedules (${list.length} active)**:
 
-` + list2.map((m) => `\u2022 **${(m.name || "").replace(/\[DEMO\]\s*/i, "")}** (${m.dosage}) for **${m.person_name || m.personName}** at **${m.timing}** [${m.frequency}]`).join("\n");
+` + list.map((m) => `\u2022 **${(m.name || "").replace(/\[DEMO\]\s*/i, "")}** (${m.dosage}) for **${m.person_name || m.personName}** at **${m.timing}** [${m.frequency}]`).join("\n");
         return { reply: reply2, text: reply2, actionsExecuted, sources: ["Medicine Manager"], handled: true };
       }
       const reply = "No active medications are currently scheduled in Medicine Manager.";
@@ -2842,11 +2858,11 @@ There are **no calendar events scheduled for today**.
       }
       const todayIST = getKolkataDateString();
       const upcoming = events.filter((e) => e.date >= todayIST).sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || ""));
-      const list2 = upcoming.length > 0 ? upcoming : events.slice().sort((a, b) => a.date.localeCompare(b.date));
-      if (list2.length > 0) {
-        const reply = `\u{1F4C5} **Family Calendar Events (${list2.length} scheduled)**:
+      const list = upcoming.length > 0 ? upcoming : events.slice().sort((a, b) => a.date.localeCompare(b.date));
+      if (list.length > 0) {
+        const reply = `\u{1F4C5} **Family Calendar Events (${list.length} scheduled)**:
 
-` + list2.map((e) => `\u2022 **${e.date} at ${e.time || "10:00"}**: ${(e.title || "").replace(/\[DEMO\]\s*/g, "")} (${e.category || "General"}) - Members: ${eMembers(e).join(", ")}`).join("\n");
+` + list.map((e) => `\u2022 **${e.date} at ${e.time || "10:00"}**: ${(e.title || "").replace(/\[DEMO\]\s*/g, "")} (${e.category || "General"}) - Members: ${eMembers(e).join(", ")}`).join("\n");
         return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
       }
     }
@@ -3902,9 +3918,9 @@ ${items}`;
     if (operation === "READ") {
       if (/expense/i.test(clean)) {
         const houseExp = expenses.filter((x) => /utilities|maintenance|groceries/i.test(x.category || ""));
-        const list2 = houseExp.length > 0 ? houseExp : expenses.slice(0, 6);
-        const total = list2.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-        const lines2 = list2.slice(0, 6).map((x) => `\u2022 **\u20B9${Number(x.amount).toLocaleString("en-IN")}** \u2014 ${(x.title || "").replace(/^\[demo\]\s*/i, "")} (${x.category}, ${x.date})`).join("\n");
+        const list = houseExp.length > 0 ? houseExp : expenses.slice(0, 6);
+        const total = list.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+        const lines2 = list.slice(0, 6).map((x) => `\u2022 **\u20B9${Number(x.amount).toLocaleString("en-IN")}** \u2014 ${(x.title || "").replace(/^\[demo\]\s*/i, "")} (${x.category}, ${x.date})`).join("\n");
         const reply2 = `\u{1F3E0} **Household Expenses (Total: \u20B9${total.toLocaleString("en-IN")})**:
 
 ${lines2}`;
@@ -4043,6 +4059,223 @@ ${lines}`;
         return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
       }
     }
+    const extractDocumentFields = (doc) => {
+      const combined = `${doc?.title || ""}
+${doc?.description || ""}
+${doc?.summary_content || doc?.summaryContent || ""}`;
+      const amtPatterns = [
+        /(?:total\s+amount|amount\s+payable|net\s+payable|amount\s+due|total\s+due|bill\s+amount|grand\s+total|total\s+payable|payable\s+amount)\s*[:=\-]?\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:total|amount)\s*[:=\-]\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:₹|rs\.?|inr|\$)\s*([\d,]+(?:\.\d{1,2})?)/i
+      ];
+      let amount = null;
+      for (const re of amtPatterns) {
+        const m = combined.match(re);
+        if (m && m[1]) {
+          const prefix = /\$/.test(m[0]) ? "$" : "\u20B9";
+          amount = `${prefix}${m[1]}`;
+          break;
+        }
+      }
+      const duePatterns = [
+        /(?:due\s+date|payment\s+due(?:\s+date)?|pay\s+by|last\s+date(?:\s+to\s+pay)?|bill\s+due|due\s+on)\s*[:=\-]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{1,2}\s+[A-Za-z]{3,9},?\s+[0-9]{4}|[A-Za-z]{3,9}\s+[0-9]{1,2},?\s+[0-9]{4})/i
+      ];
+      let dueDate = null;
+      for (const re of duePatterns) {
+        const m = combined.match(re);
+        if (m && m[1]) {
+          dueDate = m[1].trim();
+          break;
+        }
+      }
+      let expiryDate = doc?.expiryDate || doc?.expiry_date || null ? String(doc.expiryDate || doc.expiry_date) : null;
+      if (!expiryDate) {
+        const expPatterns = [
+          /(?:expiry\s+date|expiration\s+date|expires\s+on|expires|valid\s+until|valid\s+till|valid\s+upto|valid\s+up\s+to|valid\s+through|renewal\s+date)\s*[:=\-]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{1,2}\s+[A-Za-z]{3,9},?\s+[0-9]{4}|[A-Za-z]{3,9}\s+[0-9]{1,2},?\s+[0-9]{4})/i
+        ];
+        for (const re of expPatterns) {
+          const m = combined.match(re);
+          if (m && m[1]) {
+            expiryDate = m[1].trim();
+            break;
+          }
+        }
+      }
+      const refMatch = combined.match(/(?:consumer\s*(?:no|number|id)|account\s*(?:no|number|id)|bill\s*(?:no|number)|certificate\s*(?:no|number|id)|policy\s*(?:no|number))\s*[:=\-#]?\s*([A-Za-z0-9\-/]{4,30})/i);
+      const refNumber = refMatch ? refMatch[1].trim() : null;
+      return { amount, dueDate, expiryDate, refNumber };
+    };
+    const resolveDocFromHistory = () => {
+      if (!Array.isArray(conversationHistory) || conversationHistory.length === 0 || documents.length === 0) return null;
+      const recent = [...conversationHistory].reverse().slice(0, 6);
+      for (const msg of recent) {
+        const txt = String(msg?.text || msg?.content || "").toLowerCase();
+        if (!txt) continue;
+        const sortedDocs = [...documents].sort((a, b) => String(b.title || "").length - String(a.title || "").length);
+        for (const d of sortedDocs) {
+          const t = String(d.title || "").replace(/^\[demo\]\s*/i, "").trim().toLowerCase();
+          if (t.length >= 3 && txt.includes(t)) return d;
+        }
+        if (/electricity\s*bill|eb\s*bill/i.test(txt)) {
+          const hit = documents.find((d) => /electricity|eb\b|power/i.test(`${d.title} ${d.description} ${d.summary_content || d.summaryContent || ""}`));
+          if (hit) return hit;
+        }
+        if (/certificate/i.test(txt)) {
+          const hit = documents.find((d) => /certificate|cert\b|diploma|degree/i.test(`${d.title} ${d.description} ${d.summary_content || d.summaryContent || ""}`));
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    const findBestMatchingDocument = () => {
+      if (!Array.isArray(documents) || documents.length === 0) return null;
+      const usesPronoun = /\b(?:its|it|that\s+(?:document|bill|file|pdf|certificate)|this\s+(?:document|bill|file|pdf|certificate))\b/i.test(clean);
+      const normClean = clean.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+/g, " ").trim();
+      const stopWords = /^(fetch|get|show|find|search|locate|open|download|view|where|when|what|which|how|does|do|is|are|was|were|my|our|the|a|an|in|on|from|of|to|for|with|and|or|vault|document|doc|documents|file|uploaded|please|summarize|summarise|summary|total|amount|due|date|expire|expires|expiry|expiration|its|it|that|this|card|tell|me|about)$/i;
+      const queryWords = normClean.split(" ").filter((w) => w.length >= 2 && !stopWords.test(w));
+      if (usesPronoun && queryWords.length === 0) {
+        const fromHist = resolveDocFromHistory();
+        if (fromHist) return fromHist;
+      }
+      const person = entities.person;
+      const docType = entities.docType;
+      let bestDoc = null;
+      let bestScore = 0;
+      for (const d of documents) {
+        const title = String(d.title || "").toLowerCase();
+        const desc = String(d.description || "").toLowerCase();
+        const summary = String(d.summary_content || d.summaryContent || "").toLowerCase();
+        const uploader = String(d.uploader_name || d.uploaderName || "").toLowerCase();
+        const cat = String(d.category || "").toLowerCase();
+        const normTitle = title.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar");
+        const normAll = `${normTitle} ${desc} ${summary} ${uploader} ${cat}`.replace(/[-_.]/g, " ");
+        if (/\b10th\b/i.test(clean) && !/\b10th\b/i.test(normAll)) continue;
+        if (/\b11th\b/i.test(clean) && !/\b11th\b/i.test(normAll)) continue;
+        if (/\b12th\b/i.test(clean) && !/\b12th\b/i.test(normAll)) continue;
+        if (person && !normAll.includes(person.toLowerCase())) continue;
+        let score = 0;
+        if (queryWords.length > 0) {
+          let titleHits = 0;
+          let allHits = 0;
+          for (const w of queryWords) {
+            if (normTitle.includes(w)) titleHits++;
+            if (normAll.includes(w)) allHits++;
+          }
+          if (allHits === queryWords.length) {
+            score += 50 + titleHits * 20;
+          } else if (titleHits > 0) {
+            score += titleHits * 15;
+          } else if (allHits > 0) {
+            score += allHits * 8;
+          }
+        }
+        if (docType) {
+          const normDoc = docType.toLowerCase().replace(/\s+card$/i, "").trim();
+          if (normTitle.includes(normDoc)) score += 40;
+          else if (normAll.includes(normDoc)) score += 25;
+          else if (/electricity/i.test(normDoc) && /\beb\b|electricity|power/i.test(normAll)) score += 30;
+          else if (/certificate/i.test(normDoc) && /certificate|cert\b|diploma|degree/i.test(normAll)) score += 30;
+          else if (/marksheet/i.test(normDoc) && /marksheet|certificate/i.test(normAll)) score += 25;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestDoc = d;
+        }
+      }
+      if (bestDoc && bestScore > 0) return bestDoc;
+      return resolveDocFromHistory();
+    };
+    if (operation === "SUMMARIZE" || classification.intentName === "summarize_document") {
+      const matched = findBestMatchingDocument();
+      if (!matched) {
+        const reply2 = `I couldn't find a matching uploaded document in your Document Vault to summarize. Please upload the document first or check its title.`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+      const cleanDocTitle = String(matched.title || "Document").replace(/^\[demo\]\s*/i, "");
+      const fields = extractDocumentFields(matched);
+      const rawSummary = cleanDocumentSummary(matched.summary_content || matched.summaryContent || matched.description, cleanDocTitle, matched.category);
+      const uploadDate = matched.upload_date || matched.uploadDate || (matched.created_at ? String(matched.created_at).split("T")[0] : "Recent");
+      const uploader = matched.uploader_name || matched.uploaderName || "Family";
+      const highlights = [];
+      if (fields.amount) highlights.push(`\u2022 **Total Amount**: ${fields.amount}`);
+      if (fields.dueDate) highlights.push(`\u2022 **Due Date**: ${fields.dueDate}`);
+      if (fields.expiryDate) highlights.push(`\u2022 **Expiry Date**: ${fields.expiryDate}`);
+      if (fields.refNumber) highlights.push(`\u2022 **Reference / Account No.**: ${fields.refNumber}`);
+      const reply = `\u{1F4DD} **Summary of ${cleanDocTitle}**
+
+\u2022 **Category**: ${matched.category || "General"} (${matched.file_type || matched.fileType || "PDF"})
+\u2022 **Uploaded By**: ${uploader} on ${uploadDate}
+` + (highlights.length > 0 ? `${highlights.join("\n")}
+` : "") + `
+**Document Content Summary**:
+${rawSummary}`;
+      return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+    }
+    if (classification.intentName === "query_document_expiry") {
+      const matched = findBestMatchingDocument();
+      if (!matched) {
+        const reply = `I couldn't find a matching uploaded document or certificate in your Document Vault to check its expiry date.`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+      const cleanDocTitle = String(matched.title || "Document").replace(/^\[demo\]\s*/i, "");
+      const fields = extractDocumentFields(matched);
+      if (fields.expiryDate) {
+        let statusLine = "";
+        const parsed = new Date(fields.expiryDate);
+        if (!isNaN(parsed.getTime())) {
+          const days = Math.ceil((parsed.getTime() - Date.now()) / (1e3 * 60 * 60 * 24));
+          statusLine = days <= 0 ? `
+\u2022 **Status**: \u{1F6A8} Expired (${Math.abs(days)} days ago)` : `
+\u2022 **Status**: \u23F3 ${days} days remaining`;
+        }
+        const reply = `\u{1F4C5} **Expiry Date for ${cleanDocTitle}**:
+
+\u2022 **Expires On**: **${fields.expiryDate}**${statusLine}
+\u2022 **Category**: ${matched.category || "General"}`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      } else {
+        const reply = `\u{1F4C4} I found **${cleanDocTitle}** in your Document Vault, but no expiry date is currently recorded on it. You can edit the document metadata to add an expiry/renewal date.`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+    }
+    if (classification.intentName === "extract_document_info") {
+      const matched = findBestMatchingDocument();
+      if (matched) {
+        const cleanDocTitle = String(matched.title || "Document").replace(/^\[demo\]\s*/i, "");
+        const fields = extractDocumentFields(matched);
+        const asksAmount = /\b(?:amount|total|much|payable|cost)\b/i.test(clean);
+        const asksDue = /\b(?:due\s*date|due|pay\s*by|last\s*date)\b/i.test(clean);
+        const lines = [];
+        if ((asksAmount || !asksDue) && fields.amount) lines.push(`\u2022 **Total Amount**: **${fields.amount}**`);
+        if ((asksDue || !asksAmount) && fields.dueDate) lines.push(`\u2022 **Due Date**: **${fields.dueDate}**`);
+        if (fields.refNumber) lines.push(`\u2022 **Account / Reference**: ${fields.refNumber}`);
+        if (fields.expiryDate && !asksDue) lines.push(`\u2022 **Expiry Date**: ${fields.expiryDate}`);
+        if (lines.length > 0) {
+          const reply3 = `\u{1F50D} **Extracted Details from ${cleanDocTitle}**:
+
+${lines.join("\n")}`;
+          return { reply: reply3, text: reply3, actionsExecuted, sources: ["Document Vault"], handled: true };
+        }
+        const fallbackSummary = cleanDocumentSummary(matched.summary_content || matched.summaryContent || matched.description, cleanDocTitle, matched.category);
+        const reply2 = `\u{1F4C4} I found **${cleanDocTitle}** in your Document Vault, but couldn't detect a structured total amount or due date in the extracted text.
+
+\u{1F4DD} **Extracted Content**: ${fallbackSummary}`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+      const billHit = (bills || []).find(
+        (b) => /electricity|eb/i.test(clean) ? /electricity|eb|power/i.test(b.title || "") : true
+      );
+      if (billHit) {
+        const due = billHit.due_date || billHit.dueDate || "Not set";
+        const reply2 = `\u{1F4A1} No uploaded bill document was found in the Document Vault, but your **Bills Tracker** has **${billHit.title}**:
+
+\u2022 **Total Amount**: **\u20B9${billHit.amount}**
+\u2022 **Due Date**: **${due}**`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Bills Tracker"], handled: true };
+      }
+      const reply = `I couldn't find that uploaded bill in your Document Vault. Please upload the bill document first so I can extract its total amount and due date.`;
+      return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+    }
     if (operation === "READ") {
       const docType = entities.docType;
       const person = entities.person;
@@ -4057,9 +4290,9 @@ ${lines}`;
           if (!catMap[cat]) catMap[cat] = [];
           catMap[cat].push(d);
         }
-        const breakdown = Object.entries(catMap).map(([cat, list2]) => {
-          const names = list2.map((d) => (d.title || "Document").replace(/^\[demo\]\s*/i, "")).join(", ");
-          return `\u2022 **${cat}** (${list2.length}): ${names}`;
+        const breakdown = Object.entries(catMap).map(([cat, list]) => {
+          const names = list.map((d) => (d.title || "Document").replace(/^\[demo\]\s*/i, "")).join(", ");
+          return `\u2022 **${cat}** (${list.length}): ${names}`;
         }).join("\n");
         const reply = `\u{1F4C2} **Family Document Vault Overview (${documents.length} documents stored)**:
 
@@ -4158,39 +4391,7 @@ ${lines}`;
 ${lines}`;
         return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
       }
-      const cleanNorm = clean.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+/g, " ").trim();
-      const queryWords = cleanNorm.split(" ").filter(
-        (w) => w.length >= 2 && !/^(fetch|get|show|find|search|open|download|view|where|is|are|my|our|the|a|an|in|from|vault|document|doc|documents|file|please|card)$/i.test(w)
-      );
-      const matched = documents.find((d) => {
-        const title = (d.title || "").toLowerCase();
-        const desc = (d.description || "").toLowerCase();
-        const uploader = (d.uploader_name || d.uploaderName || "").toLowerCase();
-        const cat = (d.category || "").toLowerCase();
-        const rawT = `${title} ${desc} ${uploader} ${cat}`;
-        const normT = rawT.replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+/g, " ").trim();
-        if (/\b10th\b/i.test(clean) && !/\b10th\b/i.test(normT)) return false;
-        if (/\b11th\b/i.test(clean) && !/\b11th\b/i.test(normT)) return false;
-        if (/\b12th\b/i.test(clean) && !/\b12th\b/i.test(normT)) return false;
-        if (person && !normT.includes(person.toLowerCase())) return false;
-        if (queryWords.length > 0 && queryWords.every((w) => normT.includes(w))) {
-          return true;
-        }
-        if (docType) {
-          const normDoc = docType.toLowerCase().replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet").replace(/\baadhar\b/gi, "aadhaar").replace(/\s+card$/i, "").trim();
-          const matchesDocType = normT.includes(normDoc) || /marksheet/i.test(normDoc) && /marksheet|certificate/i.test(normT) || /aadhaar/i.test(normDoc) && /aadhaar/i.test(normT) || /pan/i.test(normDoc) && /\bpan\b/i.test(normT) || /passport/i.test(normDoc) && /passport/i.test(normT) || /licen[cs]e|dl/i.test(normDoc) && /licen[cs]e|dl/i.test(normT);
-          const matchesPerson = person ? normT.includes(person.toLowerCase()) : true;
-          if (matchesDocType && matchesPerson) return true;
-        }
-        return false;
-      }) || documents.find((d) => {
-        const normTitle = (d.title || "").toLowerCase().replace(/[-_.]/g, " ").replace(/\bmark\s*sheet\b/gi, "marksheet");
-        if (/\b11th\b/i.test(clean) && normTitle.includes("11th")) return true;
-        if (/\b10th\b/i.test(clean) && normTitle.includes("10th")) return true;
-        if (/\b12th\b/i.test(clean) && normTitle.includes("12th")) return true;
-        if (/marksheet|mark\s*sheet/i.test(clean) && /marksheet|certificate/i.test(normTitle)) return true;
-        return false;
-      });
+      const matched = findBestMatchingDocument();
       if (matched) {
         const cleanDocTitle = (matched.title || docType || "Document").replace(/^\[demo\]\s*/i, "");
         const personDisplay = person && !cleanDocTitle.toLowerCase().includes(person.toLowerCase()) ? `${person}'s ` : "";
@@ -4199,9 +4400,16 @@ ${lines}`;
         const fileType = matched.file_type || matched.fileType || "PDF";
         const fileSize = matched.file_size || matched.fileSize || "0.38 MB";
         const uploader = matched.uploader_name || matched.uploaderName || (person || user.name || "Family");
-        const reply = `${personDisplay}${cleanDocTitle} has been found in your Document Vault. Would you like to view or download it?
+        const fields = extractDocumentFields(matched);
+        const extraBits = [];
+        if (fields.amount) extraBits.push(`Amount: **${fields.amount}**`);
+        if (fields.dueDate) extraBits.push(`Due Date: **${fields.dueDate}**`);
+        if (fields.expiryDate) extraBits.push(`Expires: **${fields.expiryDate}**`);
+        const extraLine = extraBits.length > 0 ? `
+\u2022 **Key Details**: ${extraBits.join(" | ")}` : "";
+        const reply = `${personDisplay}**${cleanDocTitle}** has been found in your Document Vault. Would you like to view or download it?
 
-\u2022 **${cleanDocTitle}** (${matched.category || "General"}, ${fileType} - ${fileSize}): Uploaded by ${uploader}
+\u2022 **${cleanDocTitle}** (${matched.category || "General"}, ${fileType} - ${fileSize}): Uploaded by ${uploader}${extraLine}
 
 \u{1F4DD} **Summary**: ${cleanSummary}`;
         return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
@@ -4230,7 +4438,7 @@ function cleanDocumentSummary(rawSummary, title = "Document", category = "Genera
   const hasBinaryControl = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/.test(trimmed);
   const hasGarbledSequences = /[©ÿ®¬±µ¶¿À-ÿ]{2,}/.test(trimmed);
   const hasPdfHeader = /%PDF|stream|endstream|obj|endobj/i.test(trimmed);
-  const printableMatches = trimmed.match(/[a-zA-Z0-9\s.,!?:;'"()\/-]/g) || [];
+  const printableMatches = trimmed.match(/[a-zA-Z0-9\s.,!?:;'"()₹$€£@#%&+=\/-]/g) || [];
   const printableRatio = printableMatches.length / trimmed.length;
   if (hasBinaryControl || hasGarbledSequences || hasPdfHeader || printableRatio < 0.7) {
     return `Verified official ${category} record: ${title}`;
@@ -4827,6 +5035,859 @@ ${(doc.title || "").replace("[DEMO] ", "")} has been found in your Document Vaul
   return null;
 }
 
+// server/supabaseStore.ts
+import { createClient } from "@supabase/supabase-js";
+import crypto2 from "crypto";
+var getSupabaseUrl = () => (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+var getSupabaseAnonKey = () => (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || "").trim();
+var getSupabaseServiceKey = () => (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+var adminClientCache = null;
+var adminClientKeySig = "";
+var anonClientCache = null;
+var anonClientKeySig = "";
+var PRIMARY_HOUSEHOLD_ID = "3a131e95-0000-4000-8000-3a131e953a13";
+var PRIMARY_INVITE_CODE = "HB-JBZKW5";
+var UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isSupabaseBackendReady() {
+  return Boolean(getSupabaseUrl() && getSupabaseServiceKey());
+}
+function getSupabaseAdmin() {
+  const url = getSupabaseUrl();
+  const key = getSupabaseServiceKey();
+  if (!url || !key) {
+    throw new Error("Supabase server credentials (VITE_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY) are not configured.");
+  }
+  const sig = `${url}|${key.slice(0, 16)}`;
+  if (!adminClientCache || adminClientKeySig !== sig) {
+    adminClientCache = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+    adminClientKeySig = sig;
+  }
+  return adminClientCache;
+}
+function getSupabaseAnon() {
+  const url = getSupabaseUrl();
+  const key = getSupabaseAnonKey() || getSupabaseServiceKey();
+  if (!url || !key) {
+    throw new Error("Supabase client credentials are not configured.");
+  }
+  const sig = `${url}|${key.slice(0, 16)}`;
+  if (!anonClientCache || anonClientKeySig !== sig) {
+    anonClientCache = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+    anonClientKeySig = sig;
+  }
+  return anonClientCache;
+}
+function ensureUuid(val, fallback) {
+  if (!val) return fallback || crypto2.randomUUID();
+  const s = String(val).trim();
+  if (s === "demo-family-kumar" || s === "HB-849201" || s === "HB-JBZKW5" || s === "demo-family-id") {
+    return PRIMARY_HOUSEHOLD_ID;
+  }
+  if (UUID_REGEX.test(s)) return s.toLowerCase();
+  const match = s.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+  if (match) return match[1].toLowerCase();
+  const hash = crypto2.createHash("sha256").update(s).digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+var toCamelKey = (key) => key.replace(/_([a-z])/g, (_, l) => l.toUpperCase());
+var toSnakeKey = (key) => key.replace(/[A-Z]/g, (l) => `_${l.toLowerCase()}`);
+function camelizeRow(row) {
+  if (Array.isArray(row)) return row.map(camelizeRow);
+  if (!row || typeof row !== "object") return row;
+  const out = {};
+  for (const [k, v] of Object.entries(row)) {
+    const ck = toCamelKey(k);
+    out[ck] = v && typeof v === "object" && !Array.isArray(v) && k !== "rsvps" ? camelizeRow(v) : v;
+  }
+  return out;
+}
+function dualCaseRow(row) {
+  if (!row || typeof row !== "object") return row;
+  const out = { ...row };
+  for (const [k, v] of Object.entries(row)) {
+    const ck = toCamelKey(k);
+    if (!(ck in out)) out[ck] = v;
+  }
+  return out;
+}
+function sanitizeForPg(payload) {
+  if (payload === null || payload === void 0) return payload;
+  if (typeof payload === "string") {
+    return payload.replace(/\0/g, "").replace(/\\u0000/g, "").replace(/\u0000/g, "").replace(/[\x00]/g, "");
+  }
+  if (Array.isArray(payload)) return payload.map(sanitizeForPg);
+  if (typeof payload === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(payload)) out[k] = sanitizeForPg(v);
+    return out;
+  }
+  return payload;
+}
+var TABLE_ALIAS_TO_DB = {
+  event: "events",
+  events: "events",
+  reminder: "reminders",
+  reminders: "reminders",
+  document: "documents",
+  documents: "documents",
+  family_documents: "documents",
+  grocery: "groceries",
+  groceries: "groceries",
+  grocery_history: "grocery_history",
+  groceryhistory: "grocery_history",
+  medicine: "medicines",
+  medicines: "medicines",
+  medicine_logs: "medicine_logs",
+  medicinelogs: "medicine_logs",
+  expense: "expenses",
+  expenses: "expenses",
+  bill: "bills",
+  bills: "bills",
+  knowledge: "family_knowledge",
+  knowledgelist: "family_knowledge",
+  family_knowledge: "family_knowledge",
+  knowledge_files: "knowledge_files",
+  knowledgefiles: "knowledge_files",
+  memory: "family_memories",
+  memories: "family_memories",
+  family_memories: "family_memories",
+  member: "family_members",
+  members: "family_members",
+  family_members: "family_members",
+  familymembers: "family_members",
+  emergency_contacts: "emergency_contacts",
+  emergency_logs: "emergency_logs",
+  emergency_sessions: "emergency_sessions",
+  emergency_notifications: "emergency_notifications",
+  chat_messages: "chat_messages"
+};
+function resolveDbTable(table) {
+  const key = String(table || "").trim().toLowerCase();
+  return TABLE_ALIAS_TO_DB[key] || null;
+}
+var VALID_ROLES = /* @__PURE__ */ new Set(["Admin", "Co-Admin", "Parent", "Member", "Senior", "Child"]);
+function safeRole(role) {
+  if (role && VALID_ROLES.has(role)) return role;
+  return "Member";
+}
+function getKnownFamilyDefaults(email) {
+  const clean = email.trim().toLowerCase();
+  if (clean === "harleysham6925@gmail.com" || clean.includes("harleysham")) {
+    return { name: "sham", role: "Admin", relation: "Father / Dad", avatar: "\u{1F468}\u200D\u{1F4BC}", familyId: PRIMARY_HOUSEHOLD_ID, familyName: "Family Household", inviteCode: PRIMARY_INVITE_CODE };
+  }
+  if (clean === "shamsampth06@gmail.com" || clean.includes("shamsampth")) {
+    return { name: "sha", role: "Member", relation: "Son", avatar: "\u{1F466}", familyId: PRIMARY_HOUSEHOLD_ID, familyName: "Family Household", inviteCode: PRIMARY_INVITE_CODE };
+  }
+  if (clean.includes("sneha")) {
+    return { name: "sneha", role: "Member", relation: "Sister", avatar: "\u{1F467}", familyId: PRIMARY_HOUSEHOLD_ID, familyName: "Family Household", inviteCode: PRIMARY_INVITE_CODE };
+  }
+  return null;
+}
+async function ensurePrimaryHouseholdExists() {
+  const admin = getSupabaseAdmin();
+  await admin.from("families").upsert({ id: PRIMARY_HOUSEHOLD_ID, name: "Family Household", invite_code: PRIMARY_INVITE_CODE }, { onConflict: "id", ignoreDuplicates: true });
+}
+async function findFamilyByCodeOrId(familyId, inviteCode) {
+  const admin = getSupabaseAdmin();
+  await ensurePrimaryHouseholdExists();
+  if (inviteCode) {
+    const cleanCode = inviteCode.trim().toUpperCase();
+    const { data: data2 } = await admin.from("families").select("*").ilike("invite_code", cleanCode).maybeSingle();
+    if (data2) return data2;
+  }
+  if (familyId && UUID_REGEX.test(familyId)) {
+    const { data: data2 } = await admin.from("families").select("*").eq("id", familyId).maybeSingle();
+    if (data2) return data2;
+  }
+  const { data } = await admin.from("families").select("*").eq("id", PRIMARY_HOUSEHOLD_ID).maybeSingle();
+  return data || { id: PRIMARY_HOUSEHOLD_ID, name: "Family Household", invite_code: PRIMARY_INVITE_CODE };
+}
+async function findAuthUserByEmail(email) {
+  const admin = getSupabaseAdmin();
+  const clean = email.trim().toLowerCase();
+  const { data: prof } = await admin.from("profiles").select("id, email").ilike("email", clean).maybeSingle();
+  if (prof?.id) {
+    const { data: u } = await admin.auth.admin.getUserById(prof.id);
+    if (u?.user) return u.user;
+  }
+  const { data: listed } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+  return (listed?.users || []).find((u) => (u.email || "").toLowerCase() === clean) || null;
+}
+async function mintSupabaseSession(email, password) {
+  const anon = getSupabaseAnon();
+  const admin = getSupabaseAdmin();
+  if (password) {
+    const { data, error } = await anon.auth.signInWithPassword({ email, password });
+    if (!error && data?.session?.access_token) {
+      return { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+    }
+  }
+  const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+    type: "magiclink",
+    email
+  });
+  if (!linkErr && linkData?.properties?.hashed_token) {
+    const { data: otpData, error: otpErr } = await anon.auth.verifyOtp({
+      token_hash: linkData.properties.hashed_token,
+      type: "magiclink"
+    });
+    if (!otpErr && otpData?.session?.access_token) {
+      return { access_token: otpData.session.access_token, refresh_token: otpData.session.refresh_token };
+    }
+  }
+  return null;
+}
+async function ensureMemberRow(params) {
+  const admin = getSupabaseAdmin();
+  const cleanEmail = params.email.trim().toLowerCase();
+  const { data: existing } = await admin.from("family_members").select("id").eq("family_id", params.familyId).or(`user_id.eq.${params.userId},email.ilike.${cleanEmail}`).limit(1);
+  if (existing && existing.length > 0) {
+    await admin.from("family_members").update({
+      user_id: params.userId,
+      name: params.name,
+      relation: params.relation,
+      role: safeRole(params.role),
+      email: cleanEmail,
+      avatar: params.avatar || "\u{1F468}\u200D\u{1F4BC}",
+      is_registered: true
+    }).eq("id", existing[0].id);
+  } else {
+    await admin.from("family_members").insert({
+      family_id: params.familyId,
+      user_id: params.userId,
+      name: params.name,
+      relation: params.relation,
+      role: safeRole(params.role),
+      email: cleanEmail,
+      avatar: params.avatar || "\u{1F468}\u200D\u{1F4BC}",
+      phone: params.phone || "",
+      is_registered: true
+    });
+  }
+}
+async function authenticateOrProvisionSupabaseUser(opts) {
+  const admin = getSupabaseAdmin();
+  const cleanEmail = opts.email.trim().toLowerCase();
+  const known = getKnownFamilyDefaults(cleanEmail);
+  const cleanCode = opts.inviteCode ? opts.inviteCode.trim().toUpperCase() : "";
+  await ensurePrimaryHouseholdExists();
+  let authUser = await findAuthUserByEmail(cleanEmail);
+  let targetFamily = null;
+  let finalRole = known?.role || safeRole(opts.role);
+  let finalRelation = known?.relation || opts.relation || "Member";
+  let finalName = opts.name && opts.name.trim() || known?.name || cleanEmail.split("@")[0];
+  let finalAvatar = known?.avatar || "\u{1F468}\u200D\u{1F4BC}";
+  if (known) {
+    targetFamily = await findFamilyByCodeOrId(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
+  } else if (opts.mode === "create" && !cleanCode) {
+    const newCode = "HB-" + crypto2.randomBytes(3).toString("hex").toUpperCase();
+    const famName = opts.familyName && opts.familyName.trim() || `${finalName}'s Household`;
+    const { data: createdFam, error: famErr } = await admin.from("families").insert({ name: famName, invite_code: newCode }).select("*").single();
+    if (famErr || !createdFam) throw new Error(famErr?.message || "Failed to create household.");
+    targetFamily = createdFam;
+    finalRole = "Admin";
+  } else if (cleanCode) {
+    const { data: foundByCode } = await admin.from("families").select("*").ilike("invite_code", cleanCode).maybeSingle();
+    if (!foundByCode) {
+      if (cleanCode === PRIMARY_INVITE_CODE || cleanCode === "HB-849201") {
+        targetFamily = await findFamilyByCodeOrId(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
+      } else {
+        throw new Error(`Invitation code "${cleanCode}" was not found. Please verify the code with your family admin.`);
+      }
+    } else {
+      targetFamily = foundByCode;
+    }
+  }
+  if (!authUser) {
+    if (!targetFamily) {
+      targetFamily = await findFamilyByCodeOrId(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
+    }
+    const effectivePassword = opts.password && opts.password.length >= 6 ? opts.password : `HB-${crypto2.randomBytes(12).toString("base64url")}!1`;
+    const { data: created, error: createErr } = await admin.auth.admin.createUser({
+      email: cleanEmail,
+      password: effectivePassword,
+      email_confirm: true,
+      user_metadata: {
+        name: finalName,
+        relation: finalRelation,
+        role: safeRole(finalRole),
+        invite_code: targetFamily.invite_code,
+        family_name: targetFamily.name,
+        avatar_url: finalAvatar
+      }
+    });
+    if (createErr || !created?.user) {
+      throw new Error(createErr?.message || "Failed to create user account.");
+    }
+    authUser = created.user;
+    await admin.from("profiles").upsert({
+      id: authUser.id,
+      family_id: targetFamily.id,
+      name: finalName,
+      email: cleanEmail,
+      avatar_url: finalAvatar,
+      family_name: targetFamily.name,
+      role: safeRole(finalRole),
+      relation: finalRelation,
+      phone: opts.phone || ""
+    }, { onConflict: "id" });
+    await ensureMemberRow({
+      familyId: targetFamily.id,
+      userId: authUser.id,
+      name: finalName,
+      email: cleanEmail,
+      role: finalRole,
+      relation: finalRelation,
+      avatar: finalAvatar,
+      phone: opts.phone
+    });
+  } else {
+    const { data: existingProf } = await admin.from("profiles").select("*").eq("id", authUser.id).maybeSingle();
+    if (existingProf) {
+      if (!targetFamily) {
+        targetFamily = await findFamilyByCodeOrId(existingProf.family_id);
+      }
+      finalName = known?.name || opts.name?.trim() || existingProf.name || finalName;
+      finalRole = known?.role || (opts.mode === "create" ? "Admin" : existingProf.role || finalRole);
+      finalRelation = known?.relation || opts.relation || existingProf.relation || finalRelation;
+      finalAvatar = existingProf.avatar_url || finalAvatar;
+    } else if (!targetFamily) {
+      targetFamily = await findFamilyByCodeOrId(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
+    }
+    if (!existingProf || targetFamily && existingProf.family_id !== targetFamily.id) {
+      await admin.from("profiles").upsert({
+        id: authUser.id,
+        family_id: targetFamily.id,
+        name: finalName,
+        email: cleanEmail,
+        avatar_url: finalAvatar,
+        family_name: targetFamily.name,
+        role: safeRole(finalRole),
+        relation: finalRelation
+      }, { onConflict: "id" });
+    }
+    await ensureMemberRow({
+      familyId: targetFamily.id,
+      userId: authUser.id,
+      name: finalName,
+      email: cleanEmail,
+      role: finalRole,
+      relation: finalRelation,
+      avatar: finalAvatar
+    });
+  }
+  let session = await mintSupabaseSession(cleanEmail, opts.isGoogle ? void 0 : opts.password);
+  if (!session) {
+    throw new Error("Could not establish authenticated Supabase session. Please try signing in again.");
+  }
+  return {
+    accessToken: session.access_token,
+    refreshToken: session.refresh_token,
+    user: {
+      id: authUser.id,
+      name: finalName,
+      email: cleanEmail,
+      avatar: finalAvatar,
+      role: safeRole(finalRole),
+      relation: finalRelation,
+      familyId: targetFamily.id,
+      familyName: targetFamily.name,
+      inviteCode: targetFamily.invite_code
+    }
+  };
+}
+async function verifySupabaseBearerToken(token) {
+  if (!isSupabaseBackendReady() || !token || token === "demo-token" || token.startsWith("hb-sess-") || token.startsWith("sb_")) {
+    return null;
+  }
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin.auth.getUser(token);
+  if (error || !data?.user) return null;
+  const authUser = data.user;
+  const { data: profile } = await admin.from("profiles").select("*").eq("id", authUser.id).maybeSingle();
+  const fam = await findFamilyByCodeOrId(profile?.family_id);
+  return {
+    id: authUser.id,
+    email: (authUser.email || profile?.email || "").toLowerCase(),
+    name: profile?.name || authUser.user_metadata?.name || authUser.email?.split("@")[0] || "Family Member",
+    familyId: fam.id,
+    role: profile?.role || "Member",
+    relation: profile?.relation || "Member",
+    inviteCode: fam.invite_code || PRIMARY_INVITE_CODE,
+    familyName: fam.name || "Family Household"
+  };
+}
+async function resolveLegacyUserFromDb(parsed) {
+  const admin = getSupabaseAdmin();
+  const cleanEmail = (parsed.email || "").trim().toLowerCase();
+  if (cleanEmail) {
+    const { data: profile } = await admin.from("profiles").select("*").ilike("email", cleanEmail).maybeSingle();
+    if (profile) {
+      const fam2 = await findFamilyByCodeOrId(profile.family_id);
+      return {
+        id: profile.id,
+        email: cleanEmail,
+        name: profile.name || parsed.name || "Family Member",
+        familyId: fam2.id,
+        role: profile.role || parsed.role || "Member",
+        relation: profile.relation || parsed.relation || "Member",
+        inviteCode: fam2.invite_code || PRIMARY_INVITE_CODE,
+        familyName: fam2.name || "Family Household"
+      };
+    }
+  }
+  const fam = await findFamilyByCodeOrId(parsed.familyId, parsed.inviteCode);
+  return {
+    id: ensureUuid(parsed.id || cleanEmail || "member"),
+    email: cleanEmail,
+    name: parsed.name || "Family Member",
+    familyId: fam.id,
+    role: parsed.role || "Member",
+    relation: parsed.relation || "Member",
+    inviteCode: fam.invite_code || PRIMARY_INVITE_CODE,
+    familyName: fam.name || "Family Household"
+  };
+}
+var PRIVACY_TABLES = /* @__PURE__ */ new Set(["events", "reminders", "expenses", "documents"]);
+function canUserViewRow(row, user) {
+  if (!row) return false;
+  const isPersonal = Boolean(row.is_personal ?? row.isPersonal);
+  if (!isPersonal) return true;
+  if (!user) return false;
+  const rowUserId = row.user_id || row.userId;
+  const rowCreator = row.created_by_name || row.createdByName;
+  if (rowUserId && String(rowUserId).toLowerCase() === String(user.id).toLowerCase()) return true;
+  if (rowCreator && String(rowCreator).toLowerCase() === String(user.name).toLowerCase()) return true;
+  return false;
+}
+async function queryTableRowsDb(table, familyId, user, dualCase = true) {
+  const dbTable = resolveDbTable(table);
+  if (!dbTable || !isSupabaseBackendReady()) return [];
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin.from(dbTable).select("*").eq("family_id", safeFamId).order("created_at", { ascending: false });
+  if (error) {
+    const retry = await admin.from(dbTable).select("*").eq("family_id", safeFamId);
+    if (retry.error) {
+      console.warn(`[Supabase query ${dbTable}]:`, retry.error.message);
+      return [];
+    }
+    const rows2 = retry.data || [];
+    const filtered2 = PRIVACY_TABLES.has(dbTable) ? rows2.filter((r) => canUserViewRow(r, user)) : rows2;
+    return filtered2.map((r) => dualCase ? dualCaseRow(r) : camelizeRow(r));
+  }
+  const rows = data || [];
+  const filtered = PRIVACY_TABLES.has(dbTable) ? rows.filter((r) => canUserViewRow(r, user)) : rows;
+  return filtered.map((r) => dualCase ? dualCaseRow(r) : camelizeRow(r));
+}
+async function fetchHouseholdSnapshotDb(familyId, user) {
+  const admin = getSupabaseAdmin();
+  const fam = await findFamilyByCodeOrId(familyId, user.inviteCode);
+  const safeFamId = fam.id;
+  const tables = [
+    "family_members",
+    "events",
+    "reminders",
+    "documents",
+    "groceries",
+    "grocery_history",
+    "medicines",
+    "medicine_logs",
+    "expenses",
+    "bills",
+    "family_knowledge",
+    "knowledge_files",
+    "family_memories",
+    "emergency_contacts",
+    "emergency_logs",
+    "emergency_sessions",
+    "emergency_notifications"
+  ];
+  const results = await Promise.all(
+    tables.map(async (tbl) => {
+      const { data, error } = await admin.from(tbl).select("*").eq("family_id", safeFamId);
+      if (error) {
+        console.warn(`[Supabase snapshot ${tbl}]:`, error.message);
+        return [];
+      }
+      const rows = data || [];
+      const filtered = PRIVACY_TABLES.has(tbl) ? rows.filter((r) => canUserViewRow(r, user)) : rows;
+      return filtered.map((r) => camelizeRow(r));
+    })
+  );
+  const [
+    members,
+    events,
+    reminders,
+    documents,
+    groceries,
+    groceryHistory,
+    medicines,
+    medicineLogs,
+    expenses,
+    bills,
+    knowledgeList,
+    knowledgeFiles,
+    memories,
+    emergencyContacts,
+    emergencyLogs,
+    emergencySessions,
+    emergencyNotifications
+  ] = results;
+  return {
+    familyId: fam.id,
+    familyName: fam.name,
+    inviteCode: fam.invite_code,
+    members,
+    familyMembers: members,
+    events,
+    reminders,
+    documents,
+    groceries,
+    groceryHistory,
+    medicines,
+    medicineLogs,
+    expenses,
+    bills,
+    knowledgeList,
+    knowledgeFiles,
+    memories,
+    emergencyContacts,
+    emergencyLogs,
+    emergencySessions,
+    emergencyNotifications
+  };
+}
+function extractMissingCol(msg) {
+  const m1 = msg.match(/Could not find the '([^']+)' column/);
+  if (m1) return m1[1];
+  const m2 = msg.match(/column "?([a-z_0-9]+)"? (?:of relation "[^"]+" )?does not exist/i);
+  if (m2) return m2[1].replace(/^[a-z_]+\./, "");
+  return null;
+}
+function prepareDbPayload(dbTable, familyId, item) {
+  const clean = sanitizeForPg(item || {});
+  const out = {};
+  for (const [k, v] of Object.entries(clean)) {
+    if (v === void 0) continue;
+    const sk = toSnakeKey(k);
+    if (!(sk in out) || k === sk) {
+      out[sk] = v;
+    }
+  }
+  out.family_id = ensureUuid(out.family_id || familyId, PRIMARY_HOUSEHOLD_ID);
+  out.id = ensureUuid(out.id);
+  for (const fk of ["user_id", "assigned_member_id", "grocery_id", "medicine_id", "session_id", "initiated_by", "recipient_user_id"]) {
+    if (fk in out) {
+      if (!out[fk] || !UUID_REGEX.test(String(out[fk]))) {
+        delete out[fk];
+      }
+    }
+  }
+  if (dbTable === "events") {
+    out.title = out.title || "Untitled Event";
+    out.date = out.date || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    out.time = out.time || "09:00";
+    out.category = out.category || "General";
+    out.members_involved = Array.isArray(out.members_involved) ? out.members_involved : ["Family"];
+    out.reminder = out.reminder !== void 0 ? Boolean(out.reminder) : true;
+    out.recurring = out.recurring || "None";
+    out.is_personal = Boolean(out.is_personal);
+  } else if (dbTable === "reminders") {
+    out.title = out.title || "Reminder";
+    out.category = out.category || "General";
+    out.priority = out.priority || "Medium";
+    out.completed = Boolean(out.completed);
+    out.assigned_member_name = out.assigned_member_name || "Family";
+    out.is_personal = Boolean(out.is_personal);
+    if (out.date_time) {
+      const s = String(out.date_time).trim();
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) {
+        out.date_time = `${s.replace(" ", "T")}:00Z`;
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        out.date_time = `${s}T09:00:00Z`;
+      }
+    } else {
+      out.date_time = (/* @__PURE__ */ new Date()).toISOString();
+    }
+  } else if (dbTable === "documents") {
+    out.title = out.title || "Untitled Document";
+    out.category = out.category || "General";
+    out.file_type = out.file_type || "FILE";
+    out.file_size = out.file_size || "";
+    out.file_url = out.file_url || "";
+    out.description = out.description || "";
+    out.uploader_name = out.uploader_name || "Family";
+    out.is_personal = Boolean(out.is_personal);
+    if (!out.upload_date) out.upload_date = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    if (out.expiry_date === "") out.expiry_date = null;
+  } else if (dbTable === "groceries") {
+    out.name = out.name || "Grocery Item";
+    out.category = out.category || "Pantry";
+    out.quantity = out.quantity || "1";
+    out.is_purchased = Boolean(out.is_purchased);
+  } else if (dbTable === "medicines") {
+    out.name = out.name || "Medicine";
+    out.dosage = out.dosage || "";
+    out.timing = out.timing || "Morning";
+    out.frequency = out.frequency || "Daily";
+    out.person_name = out.person_name || "Family";
+    out.start_date = out.start_date || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    if (out.end_date === "") out.end_date = null;
+  } else if (dbTable === "expenses") {
+    out.title = out.title || "Expense";
+    out.amount = Math.max(0, Number(out.amount) || 0);
+    out.category = out.category || "Shopping";
+    out.date = out.date || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    out.payer = out.payer || "Family";
+    out.is_personal = Boolean(out.is_personal);
+  } else if (dbTable === "bills") {
+    out.title = out.title || "Bill";
+    out.amount = Math.max(0, Number(out.amount) || 0);
+    out.due_date = out.due_date || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    out.category = out.category || "Utilities";
+    out.is_paid = Boolean(out.is_paid);
+    out.recurring = out.recurring || "Monthly";
+    if (out.paid_date === "") out.paid_date = null;
+  } else if (dbTable === "family_knowledge") {
+    out.title = out.title || "Family Note";
+    out.content = out.content || "";
+    out.category = out.category || "General";
+    out.related_member_name = out.related_member_name || "Family";
+    out.importance = out.importance || "Info";
+  } else if (dbTable === "family_memories") {
+    out.title = out.title || "Family Memory";
+    out.date = out.date || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    out.year = Number(out.year) || Number(String(out.date).slice(0, 4)) || (/* @__PURE__ */ new Date()).getFullYear();
+    out.description = out.description || "";
+    out.photo_url = out.photo_url || "";
+    out.added_by = out.added_by || "Family";
+  } else if (dbTable === "family_members") {
+    out.name = out.name || "Family Member";
+    out.relation = out.relation || "Member";
+    out.role = safeRole(out.role);
+    out.avatar = out.avatar || "\u{1F468}\u200D\u{1F4BC}";
+    out.phone = out.phone || "";
+    out.email = out.email || "";
+    if (out.birthday === "") out.birthday = null;
+  }
+  return out;
+}
+async function getRowByIdDb(table, familyId, id) {
+  const dbTable = resolveDbTable(table);
+  if (!dbTable || !isSupabaseBackendReady()) return null;
+  const admin = getSupabaseAdmin();
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const safeId = ensureUuid(id);
+  const { data } = await admin.from(dbTable).select("*").eq("family_id", safeFamId).eq("id", safeId).maybeSingle();
+  return data ? camelizeRow(data) : null;
+}
+async function upsertTableRowDb(table, familyId, item) {
+  const dbTable = resolveDbTable(table);
+  if (!dbTable) throw new Error(`Unsupported table: ${table}`);
+  const admin = getSupabaseAdmin();
+  let body = prepareDbPayload(dbTable, familyId, item);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const { data, error } = await admin.from(dbTable).upsert(body, { onConflict: "id" }).select("*").single();
+    if (!error && data) {
+      return camelizeRow(data);
+    }
+    const msg = error?.message || "";
+    const missing = extractMissingCol(msg);
+    if (missing && missing in body) {
+      delete body[missing];
+      continue;
+    }
+    if (msg.includes("user_id_fkey") && "user_id" in body) {
+      delete body.user_id;
+      continue;
+    }
+    throw new Error(`Supabase upsert failed on ${dbTable}: ${msg}`);
+  }
+  throw new Error(`Supabase upsert exhausted retries on ${dbTable}`);
+}
+async function patchTableRowDb(table, familyId, id, patch) {
+  const dbTable = resolveDbTable(table);
+  if (!dbTable) throw new Error(`Unsupported table: ${table}`);
+  const admin = getSupabaseAdmin();
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const safeId = ensureUuid(id);
+  const { data: existing } = await admin.from(dbTable).select("*").eq("family_id", safeFamId).eq("id", safeId).maybeSingle();
+  if (!existing) {
+    return upsertTableRowDb(dbTable, safeFamId, { ...patch, id: safeId });
+  }
+  const clean = sanitizeForPg(patch || {});
+  const body = {};
+  for (const [k, v] of Object.entries(clean)) {
+    if (v === void 0) continue;
+    const sk = toSnakeKey(k);
+    if (sk === "id" || sk === "family_id") continue;
+    body[sk] = v;
+  }
+  if (dbTable === "reminders" && body.date_time) {
+    const s = String(body.date_time).trim();
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) {
+      body.date_time = `${s.replace(" ", "T")}:00Z`;
+    }
+  }
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const { data, error } = await admin.from(dbTable).update(body).eq("family_id", safeFamId).eq("id", safeId).select("*").single();
+    if (!error && data) {
+      return camelizeRow(data);
+    }
+    const msg = error?.message || "";
+    const missing = extractMissingCol(msg);
+    if (missing && missing in body) {
+      delete body[missing];
+      continue;
+    }
+    if (msg.includes("user_id_fkey") && "user_id" in body) {
+      delete body.user_id;
+      continue;
+    }
+    throw new Error(`Supabase update failed on ${dbTable}: ${msg}`);
+  }
+  return camelizeRow(existing);
+}
+async function deleteTableRowDb(table, familyId, id) {
+  const dbTable = resolveDbTable(table);
+  if (!dbTable || !isSupabaseBackendReady()) return false;
+  const admin = getSupabaseAdmin();
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const safeId = ensureUuid(id);
+  if (dbTable === "documents") {
+    const { data: doc } = await admin.from("documents").select("storage_path").eq("family_id", safeFamId).eq("id", safeId).maybeSingle();
+    if (doc?.storage_path && String(doc.storage_path).startsWith(`${safeFamId}/`)) {
+      await admin.storage.from("documents").remove([String(doc.storage_path)]).catch(() => {
+      });
+    }
+  }
+  const { error } = await admin.from(dbTable).delete().eq("family_id", safeFamId).eq("id", safeId);
+  if (error) {
+    console.warn(`[Supabase delete ${dbTable}]:`, error.message);
+    return false;
+  }
+  return true;
+}
+async function syncLinkedEventRemindersDb(familyId, eventId, action, updatedEvent, previousTitle) {
+  if (!isSupabaseBackendReady()) return;
+  const admin = getSupabaseAdmin();
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const { data: rems } = await admin.from("reminders").select("*").eq("family_id", safeFamId);
+  if (!Array.isArray(rems) || rems.length === 0) return;
+  const matching = rems.filter((r) => {
+    const matchesId = r?.event_id === eventId || r?.event_id === ensureUuid(eventId);
+    const matchesTitle = Boolean(
+      previousTitle && r?.category === "Event Reminder" && String(r?.title || "").toLowerCase().endsWith(`: ${previousTitle.toLowerCase()}`)
+    );
+    return matchesId || matchesTitle;
+  });
+  if (matching.length === 0) return;
+  if (action === "delete") {
+    const ids = matching.map((r) => r.id);
+    await admin.from("reminders").delete().eq("family_id", safeFamId).in("id", ids);
+    return;
+  }
+  if (action === "update" && updatedEvent?.date && updatedEvent?.time) {
+    const newTitle = String(updatedEvent.title || "Event").replace(/\[DEMO\]\s*/g, "");
+    for (const r of matching) {
+      const offsetMins = Number(r.offset_minutes ?? updatedEvent.reminderMinutesBefore ?? updatedEvent.reminder_minutes_before ?? 0);
+      if (offsetMins > 0) {
+        const [y, mo, d] = String(updatedEvent.date).split("-").map(Number);
+        const [hh, mm] = String(updatedEvent.time).split(":").map(Number);
+        const dt = new Date(Date.UTC(y || 2026, (mo || 1) - 1, d || 1, isNaN(hh) ? 10 : hh, isNaN(mm) ? 0 : mm, 0));
+        dt.setUTCMinutes(dt.getUTCMinutes() - offsetMins);
+        const offsetLabel = offsetMins >= 1440 ? `${Math.round(offsetMins / 1440)} day(s)` : offsetMins >= 60 && offsetMins % 60 === 0 ? `${offsetMins / 60} hour(s)` : `${offsetMins} minutes`;
+        await admin.from("reminders").update({
+          date_time: dt.toISOString(),
+          title: `Reminder (${offsetLabel} before): ${newTitle}`,
+          completed: false
+        }).eq("family_id", safeFamId).eq("id", r.id);
+      }
+    }
+  }
+}
+async function joinHouseholdDb(user, inviteCode, relation = "Member", role = "Member") {
+  const admin = getSupabaseAdmin();
+  const cleanCode = inviteCode.trim().toUpperCase();
+  const { data: fam } = await admin.from("families").select("*").ilike("invite_code", cleanCode).maybeSingle();
+  if (!fam) {
+    throw new Error(`Invitation code "${cleanCode}" was not found. Please verify the code with your family admin.`);
+  }
+  if (UUID_REGEX.test(user.id)) {
+    await admin.from("profiles").update({
+      family_id: fam.id,
+      family_name: fam.name,
+      relation,
+      role: safeRole(role),
+      updated_at: (/* @__PURE__ */ new Date()).toISOString()
+    }).eq("id", user.id);
+    await ensureMemberRow({
+      familyId: fam.id,
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      role,
+      relation
+    });
+  }
+  return {
+    familyId: fam.id,
+    familyName: fam.name,
+    inviteCode: fam.invite_code,
+    relation,
+    role: safeRole(role)
+  };
+}
+async function updateMemberRoleDb(familyId, memberId, newRole) {
+  const admin = getSupabaseAdmin();
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const role = safeRole(newRole);
+  const { data: member } = await admin.from("family_members").select("id, user_id").eq("family_id", safeFamId).or(`id.eq.${ensureUuid(memberId)},user_id.eq.${ensureUuid(memberId)}`).maybeSingle();
+  if (member) {
+    await admin.from("family_members").update({ role }).eq("id", member.id);
+    if (member.user_id) {
+      await admin.from("profiles").update({ role }).eq("id", member.user_id).eq("family_id", safeFamId);
+    }
+  }
+}
+async function createSignedDocumentUrlDb(familyId, storagePath, expiresIn = 300) {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const cleanPath = String(storagePath || "").replace(/^\/+/, "");
+  if (!cleanPath.startsWith(`${safeFamId}/`)) {
+    throw new Error("Unauthorized: Document does not belong to your household.");
+  }
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin.storage.from("documents").createSignedUrl(cleanPath, expiresIn);
+  if (error || !data?.signedUrl) {
+    throw new Error(error?.message || "Could not generate signed document URL.");
+  }
+  return data.signedUrl;
+}
+async function uploadDocumentBufferDb(familyId, storagePath, buffer, contentType) {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const cleanPath = String(storagePath || "").replace(/^\/+/, "");
+  if (!cleanPath.startsWith(`${safeFamId}/`)) {
+    throw new Error("Unauthorized: Upload path must be scoped to your household.");
+  }
+  const admin = getSupabaseAdmin();
+  const { error } = await admin.storage.from("documents").upload(cleanPath, buffer, {
+    contentType: contentType || "application/octet-stream",
+    upsert: false
+  });
+  if (error) {
+    throw new Error(`Storage upload failed: ${error.message}`);
+  }
+  return {
+    storagePath: cleanPath,
+    fileUrl: `${getSupabaseUrl()}/storage/v1/object/authenticated/documents/${cleanPath}`
+  };
+}
+
 // server/index.ts
 dotenv.config({ path: ".env.local" });
 dotenv.config();
@@ -4866,8 +5927,7 @@ function cleanEventDate(dateStr) {
 var serverHouseholdStore = /* @__PURE__ */ new Map();
 var serverRegisteredUsers = /* @__PURE__ */ new Map();
 var serverSessions = /* @__PURE__ */ new Map();
-var BLOB_READ_WRITE_TOKEN = process.env.BLOB_READ_WRITE_TOKEN || "vercel_blob_rw_ZOMgqCoRwpQVIkyH_q2zs6Nao3i2aSJSAmhHn4CYPyxFb8O";
-var blobCdnUrl = "https://zomgqcorwpqvikyh.public.blob.vercel-storage.com/homebrain-data.json";
+var BLOB_READ_WRITE_TOKEN = process.env.BLOB_READ_WRITE_TOKEN || "";
 var lastLocalWrite = 0;
 var SEED_TOMBSTONE_IDS = [
   "evt-1795797208707",
@@ -4924,201 +5984,18 @@ var SEED_TOMBSTONE_IDS = [
   "rem-1795797208707"
 ];
 var deletedItemIds = new Set(SEED_TOMBSTONE_IDS);
-function mergeWithTombstones(local = [], incoming = []) {
-  const map = /* @__PURE__ */ new Map();
-  for (const item of incoming || []) {
-    if (item && item.id && !deletedItemIds.has(item.id)) {
-      map.set(item.id, item);
-    }
-  }
-  for (const item of local || []) {
-    if (item && item.id && !deletedItemIds.has(item.id)) {
-      map.set(item.id, item);
-    }
-  }
-  return Array.from(map.values());
-}
-var STATE_PREFIX = "hb-state/";
-var SYNCED_TABLES = ["events", "groceries", "expenses", "bills", "medicines", "documents", "reminders", "memories", "knowledgeList"];
-var lastSnapshotPathname = "";
-var cachedStoreData = null;
-var lastFreshReadAt = 0;
-var FRESH_READ_TTL_MS = 800;
-var isDemoHouseholdKey = (k) => k === "demo-family-kumar" || k === "00000000-0000-4000-8000-000000000001";
-async function listStateSnapshots() {
-  const res = await list({ prefix: STATE_PREFIX, token: BLOB_READ_WRITE_TOKEN });
-  return (res.blobs || []).sort((a, b) => b.pathname.localeCompare(a.pathname));
-}
-async function readCloudStoreFresh(force = false, _needStrongEtag = false) {
-  if (!force && cachedStoreData && Date.now() - lastFreshReadAt < FRESH_READ_TTL_MS) {
-    return cachedStoreData;
-  }
-  try {
-    const snapshots = await listStateSnapshots();
-    if (snapshots.length > 0) {
-      const latest = snapshots[0];
-      if (latest.pathname === lastSnapshotPathname && cachedStoreData) {
-        lastFreshReadAt = Date.now();
-        return cachedStoreData;
-      }
-      const res = await fetch(latest.url, { cache: "no-store" });
-      if (!res.ok) return cachedStoreData;
-      cachedStoreData = await res.json();
-      lastSnapshotPathname = latest.pathname;
-      lastFreshReadAt = Date.now();
-      return cachedStoreData;
-    }
-    const legacyRes = await fetch(blobCdnUrl + "?download=1", { cache: "no-store" });
-    if (legacyRes.ok) {
-      cachedStoreData = await legacyRes.json();
-      lastFreshReadAt = Date.now();
-      return cachedStoreData;
-    }
-    return cachedStoreData;
-  } catch (err) {
-    console.warn("Fresh cloud store read failed:", err);
-    return cachedStoreData;
-  }
-}
-var filterLive = (arr) => (arr || []).filter((x) => x && x.id && !deletedItemIds.has(x.id));
-var withoutStrangers = (members) => (members || []).filter(
-  (m) => !String(m?.name || "").toLowerCase().includes("stranger") && !String(m?.email || "").toLowerCase().includes("stranger")
-);
-function applyStoreData(storeData) {
-  if (!storeData) return;
-  if (Array.isArray(storeData.deletedItemIds)) {
-    for (const id of storeData.deletedItemIds) {
-      if (id && typeof id === "string") deletedItemIds.add(id);
-    }
-  }
-  if (storeData.households) {
-    for (const [k, v] of Object.entries(storeData.households)) {
-      if (isDemoHouseholdKey(k)) continue;
-      const incoming = v;
-      const existing = serverHouseholdStore.get(k) || { ...primaryHousehold, id: k, members: [] };
-      for (const table of SYNCED_TABLES) {
-        existing[table] = filterLive(incoming[table]);
-      }
-      const incomingMembers = Array.isArray(incoming.members) && incoming.members.length > 0 ? incoming.members : existing.members || [];
-      existing.members = dedupeServerMembers(withoutStrangers(incomingMembers));
-      if (k === PRIMARY_HOUSEHOLD_ID) {
-        existing.id = PRIMARY_HOUSEHOLD_ID;
-        existing.name = "Family Household";
-        existing.inviteCode = PRIMARY_INVITE_CODE;
-      } else {
-        existing.id = k;
-        if (incoming.name) existing.name = incoming.name;
-        if (incoming.inviteCode) existing.inviteCode = incoming.inviteCode;
-        if (incoming.createdBy) existing.createdBy = incoming.createdBy;
-      }
-      serverHouseholdStore.set(k, existing);
-    }
-  }
-  if (storeData.users) {
-    for (const [k, v] of Object.entries(storeData.users)) {
-      const key = k.toLowerCase();
-      if (key.includes("stranger")) continue;
-      if (!serverRegisteredUsers.has(key)) serverRegisteredUsers.set(key, v);
-    }
-  }
-}
-async function syncFromCloudStore(force = false, needStrongEtag = false) {
-  const data = await readCloudStoreFresh(force, needStrongEtag);
-  if (data) applyStoreData(data);
-}
-function buildLocalPayload() {
-  const householdsObj = {};
-  for (const [k, localH] of serverHouseholdStore.entries()) {
-    if (isDemoHouseholdKey(k)) continue;
-    const h = {
-      ...localH,
-      id: k,
-      inviteCode: k === PRIMARY_HOUSEHOLD_ID ? PRIMARY_INVITE_CODE : localH.inviteCode,
-      name: k === PRIMARY_HOUSEHOLD_ID ? "Family Household" : localH.name,
-      members: dedupeServerMembers(withoutStrangers(localH.members || []))
-    };
-    for (const table of SYNCED_TABLES) h[table] = filterLive(localH[table]);
-    householdsObj[k] = h;
-  }
-  const usersObj = {};
-  for (const [k, v] of serverRegisteredUsers.entries()) {
-    if (k.includes("stranger")) continue;
-    usersObj[k.toLowerCase()] = v;
-  }
-  return { households: householdsObj, users: usersObj };
-}
-function mergeRemoteWithLocal(remote, local) {
-  const merged = { households: { ...remote?.households || {} }, users: { ...remote?.users || {}, ...local.users || {} } };
-  if (Array.isArray(remote?.deletedItemIds)) {
-    for (const id of remote.deletedItemIds) if (typeof id === "string") deletedItemIds.add(id);
-  }
-  for (const [k, localH] of Object.entries(local.households || {})) {
-    const remoteH = merged.households[k];
-    if (!remoteH) {
-      merged.households[k] = localH;
-      continue;
-    }
-    const out = { ...remoteH, ...localH };
-    for (const table of SYNCED_TABLES) {
-      out[table] = mergeWithTombstones(localH[table], remoteH[table]);
-    }
-    out.members = dedupeServerMembers(withoutStrangers([...localH.members || [], ...remoteH.members || []]));
-    merged.households[k] = out;
-  }
-  for (const [k, h] of Object.entries(merged.households)) {
-    for (const table of SYNCED_TABLES) h[table] = filterLive(h[table]);
-    merged.households[k] = h;
-  }
-  return merged;
+async function syncFromCloudStore(_force = false, _needStrongEtag = false) {
 }
 async function syncToCloudStore() {
   lastLocalWrite = Date.now();
-  let payloadCore = buildLocalPayload();
-  try {
-    const existingSnapshots = await listStateSnapshots();
-    if (existingSnapshots.length > 0 && existingSnapshots[0].pathname !== lastSnapshotPathname) {
-      const latestRes = await fetch(existingSnapshots[0].url, { cache: "no-store" });
-      if (latestRes.ok) {
-        const remote = await latestRes.json();
-        payloadCore = mergeRemoteWithLocal(remote, payloadCore);
-        applyStoreData({ ...payloadCore, deletedItemIds: Array.from(deletedItemIds) });
-      }
-    }
-    const now = Date.now();
-    const rand = Math.random().toString(36).slice(2, 8);
-    const snapshotPath = `${STATE_PREFIX}v-${String(now).padStart(15, "0")}-${rand}.json`;
-    const payload = {
-      ...payloadCore,
-      deletedItemIds: Array.from(deletedItemIds),
-      cleanVersion: 2026112802,
-      updatedAt: now
-    };
-    const blobResult = await put(snapshotPath, JSON.stringify(payload), {
-      access: "public",
-      addRandomSuffix: false,
-      contentType: "application/json",
-      token: BLOB_READ_WRITE_TOKEN
-    });
-    lastSnapshotPathname = blobResult.pathname || snapshotPath;
-    cachedStoreData = payload;
-    lastFreshReadAt = Date.now();
-    const staleUrls = existingSnapshots.slice(2).map((b) => b.url);
-    if (staleUrls.length > 0) {
-      void del(staleUrls, { token: BLOB_READ_WRITE_TOKEN }).catch(() => {
-      });
-    }
-    return true;
-  } catch (err) {
-    console.warn("Could not sync to cloud store:", err);
-    return false;
-  }
+  return isSupabaseBackendReady();
 }
-var PRIMARY_HOUSEHOLD_ID = "3a131e95-0000-4000-8000-3a131e953a13";
-var PRIMARY_INVITE_CODE = "HB-JBZKW5";
+var PRIMARY_HOUSEHOLD_ID2 = "3a131e95-0000-4000-8000-3a131e953a13";
+var PRIMARY_INVITE_CODE2 = "HB-JBZKW5";
 var primaryHousehold = {
-  id: PRIMARY_HOUSEHOLD_ID,
+  id: PRIMARY_HOUSEHOLD_ID2,
   name: "Family Household",
-  inviteCode: PRIMARY_INVITE_CODE,
+  inviteCode: PRIMARY_INVITE_CODE2,
   createdBy: "harleysham6925@gmail.com",
   members: [
     {
@@ -5158,7 +6035,7 @@ var primaryHousehold = {
   memories: [],
   medicines: []
 };
-serverHouseholdStore.set(PRIMARY_HOUSEHOLD_ID, primaryHousehold);
+serverHouseholdStore.set(PRIMARY_HOUSEHOLD_ID2, primaryHousehold);
 serverHouseholdStore.set("demo-family-kumar", primaryHousehold);
 serverRegisteredUsers.set("harleysham6925@gmail.com", {
   id: "usr-father-sham",
@@ -5167,9 +6044,9 @@ serverRegisteredUsers.set("harleysham6925@gmail.com", {
   avatar: "\u{1F468}\u200D\u{1F4BC}",
   role: "Admin",
   relation: "Father / Dad",
-  familyId: PRIMARY_HOUSEHOLD_ID,
+  familyId: PRIMARY_HOUSEHOLD_ID2,
   familyName: "Family Household",
-  inviteCode: PRIMARY_INVITE_CODE
+  inviteCode: PRIMARY_INVITE_CODE2
 });
 serverRegisteredUsers.set("shamsampth06@gmail.com", {
   id: "usr-son-sha",
@@ -5178,9 +6055,9 @@ serverRegisteredUsers.set("shamsampth06@gmail.com", {
   avatar: "\u{1F466}",
   role: "Member",
   relation: "Son",
-  familyId: PRIMARY_HOUSEHOLD_ID,
+  familyId: PRIMARY_HOUSEHOLD_ID2,
   familyName: "Family Household",
-  inviteCode: PRIMARY_INVITE_CODE
+  inviteCode: PRIMARY_INVITE_CODE2
 });
 serverRegisteredUsers.set("sister.sneha@gmail.com", {
   id: "usr-sister-sneha",
@@ -5189,9 +6066,9 @@ serverRegisteredUsers.set("sister.sneha@gmail.com", {
   avatar: "\u{1F467}",
   role: "Member",
   relation: "Sister",
-  familyId: PRIMARY_HOUSEHOLD_ID,
+  familyId: PRIMARY_HOUSEHOLD_ID2,
   familyName: "Family Household",
-  inviteCode: PRIMARY_INVITE_CODE
+  inviteCode: PRIMARY_INVITE_CODE2
 });
 function generateSessionToken(user) {
   const payload = Buffer.from(JSON.stringify({
@@ -5209,8 +6086,8 @@ function generateSessionToken(user) {
 function findHousehold(familyId, inviteCode) {
   const cleanCode = inviteCode ? String(inviteCode).trim().toUpperCase() : "";
   const cleanFamilyId = familyId ? String(familyId).trim() : "";
-  if (cleanCode === "HB-JBZKW5" || cleanCode === "HB-849201" || cleanCode.includes("849201") || cleanCode.includes("JBZKW5") || cleanFamilyId === PRIMARY_HOUSEHOLD_ID || cleanFamilyId === "demo-family-kumar" || cleanFamilyId === "00000000-0000-4000-8000-000000000001" || cleanFamilyId === "736d58c4-bfae-4a53-a3c6-24ad8797ba59") {
-    const primary = serverHouseholdStore.get(PRIMARY_HOUSEHOLD_ID) || serverHouseholdStore.get("demo-family-kumar") || primaryHousehold;
+  if (cleanCode === "HB-JBZKW5" || cleanCode === "HB-849201" || cleanCode.includes("849201") || cleanCode.includes("JBZKW5") || cleanFamilyId === PRIMARY_HOUSEHOLD_ID2 || cleanFamilyId === "demo-family-kumar" || cleanFamilyId === "00000000-0000-4000-8000-000000000001" || cleanFamilyId === "736d58c4-bfae-4a53-a3c6-24ad8797ba59") {
+    const primary = serverHouseholdStore.get(PRIMARY_HOUSEHOLD_ID2) || serverHouseholdStore.get("demo-family-kumar") || primaryHousehold;
     return primary;
   }
   if (cleanCode) {
@@ -5241,7 +6118,7 @@ function findHousehold(familyId, inviteCode) {
     serverHouseholdStore.set(cleanFamilyId, newHousehold);
     return newHousehold;
   }
-  return serverHouseholdStore.get(PRIMARY_HOUSEHOLD_ID) || primaryHousehold;
+  return serverHouseholdStore.get(PRIMARY_HOUSEHOLD_ID2) || primaryHousehold;
 }
 void syncFromCloudStore();
 function dedupeServerMembers(members) {
@@ -5275,22 +6152,38 @@ var authenticateUser = async (req, res, next) => {
   }
   const token = authHeader.split(" ")[1];
   req.authToken = token;
+  if (isSupabaseBackendReady() && token && !token.startsWith("hb-sess-") && token !== "demo-token" && token !== SUPABASE_ANON_KEY && !token.startsWith("sb_")) {
+    try {
+      const verified = await verifySupabaseBearerToken(token);
+      if (verified) {
+        req.user = verified;
+        next();
+        return;
+      }
+    } catch (err) {
+      console.warn("Supabase JWT verification warning:", err);
+    }
+  }
   if (token.startsWith("hb-sess-") || serverSessions.has(token)) {
     const sess = serverSessions.get(token);
     if (sess) {
-      const cleanEmail = sess.user.email ? sess.user.email.toLowerCase() : "";
-      const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
-      const effectiveUser = latest || sess.user;
-      req.user = {
-        id: effectiveUser.id,
-        email: effectiveUser.email,
-        name: effectiveUser.name,
-        familyId: effectiveUser.familyId,
-        role: effectiveUser.role,
-        relation: effectiveUser.relation,
-        inviteCode: effectiveUser.inviteCode,
-        familyName: effectiveUser.familyName
-      };
+      if (isSupabaseBackendReady()) {
+        req.user = await resolveLegacyUserFromDb(sess.user);
+      } else {
+        const cleanEmail = sess.user.email ? sess.user.email.toLowerCase() : "";
+        const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
+        const effectiveUser = latest || sess.user;
+        req.user = {
+          id: effectiveUser.id,
+          email: effectiveUser.email,
+          name: effectiveUser.name,
+          familyId: effectiveUser.familyId,
+          role: effectiveUser.role,
+          relation: effectiveUser.relation,
+          inviteCode: effectiveUser.inviteCode,
+          familyName: effectiveUser.familyName
+        };
+      }
       next();
       return;
     }
@@ -5299,18 +6192,22 @@ var authenticateUser = async (req, res, next) => {
       const decoded = Buffer.from(raw, "base64url").toString("utf8");
       const parsed = JSON.parse(decoded);
       if (parsed && (parsed.email || parsed.id)) {
-        const cleanEmail = parsed.email ? parsed.email.toLowerCase() : "";
-        const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
-        req.user = {
-          id: latest?.id || parsed.id || "usr-" + (parsed.email || "member"),
-          email: latest?.email || parsed.email || "",
-          name: latest?.name || parsed.name || "Family Member",
-          familyId: latest?.familyId || parsed.familyId || PRIMARY_HOUSEHOLD_ID,
-          role: latest?.role || parsed.role || "Member",
-          relation: latest?.relation || parsed.relation || "Member",
-          inviteCode: latest?.inviteCode || parsed.inviteCode || PRIMARY_INVITE_CODE,
-          familyName: latest?.familyName || parsed.familyName || "Family Household"
-        };
+        if (isSupabaseBackendReady()) {
+          req.user = await resolveLegacyUserFromDb(parsed);
+        } else {
+          const cleanEmail = parsed.email ? parsed.email.toLowerCase() : "";
+          const latest = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
+          req.user = {
+            id: latest?.id || parsed.id || "usr-" + (parsed.email || "member"),
+            email: latest?.email || parsed.email || "",
+            name: latest?.name || parsed.name || "Family Member",
+            familyId: latest?.familyId || parsed.familyId || PRIMARY_HOUSEHOLD_ID2,
+            role: latest?.role || parsed.role || "Member",
+            relation: latest?.relation || parsed.relation || "Member",
+            inviteCode: latest?.inviteCode || parsed.inviteCode || PRIMARY_INVITE_CODE2,
+            familyName: latest?.familyName || parsed.familyName || "Family Household"
+          };
+        }
         next();
         return;
       }
@@ -5389,48 +6286,12 @@ var authenticateUser = async (req, res, next) => {
     next();
   }
 };
-var fetchFamilyData = async (table, familyId, token, queryParams = "") => {
-  if (!SUPABASE_URL || token === "demo-token" || token === SUPABASE_ANON_KEY || token.startsWith("hb-sess-")) return [];
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(familyId)) return [];
-  const safeFamilyId = familyId;
-  const url = `${SUPABASE_URL}/rest/v1/${table}?family_id=eq.${encodeURIComponent(safeFamilyId)}${queryParams ? `&${queryParams}` : ""}`;
-  try {
-    const res = await fetch(url, {
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json"
-      }
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn(`Could not read ${table}: ${errText}`);
-      return [];
-    }
-    return await res.json();
-  } catch (e) {
-    console.warn(`Failed fetching from ${table}:`, e);
-    return [];
+var fetchFamilyData = async (table, familyId, token, _queryParams = "", user) => {
+  if (token === "demo-token" || familyId === "demo-family-kumar") return [];
+  if (isSupabaseBackendReady()) {
+    return queryTableRowsDb(table, familyId, user, true);
   }
-};
-var toSnakeDbRecord = (record) => {
-  const out = {};
-  for (const [k, v] of Object.entries(record || {})) {
-    if (v === void 0) continue;
-    const snakeKey = k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
-    if (!(snakeKey in out) || k === snakeKey) {
-      out[snakeKey] = v;
-    }
-  }
-  return out;
-};
-var extractMissingDbColumn = (message) => {
-  const pgrst = message.match(/Could not find the '([^']+)' column/);
-  if (pgrst) return pgrst[1];
-  const pg = message.match(/column "?([a-z_0-9]+)"? (?:of relation "[^"]+" )?does not exist/i);
-  if (pg) return pg[1].replace(/^[a-z_]+\./, "");
-  return null;
+  return [];
 };
 var sanitizeTextForPostgres = (text) => {
   if (typeof text !== "string") return text;
@@ -5454,270 +6315,79 @@ var sanitizePayloadForPostgres = (payload) => {
   return payload;
 };
 var insertFamilyData = async (table, payload, token) => {
-  await syncFromCloudStore(true, true);
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const newId = payload.id && uuidRegex.test(payload.id) ? payload.id : crypto.randomUUID();
   const generated = sanitizePayloadForPostgres({ ...payload, id: newId });
-  deletedItemIds.delete(generated.id);
-  const normTable = normalizeTableName(table);
-  const targetFamilyId = payload.family_id || payload.familyId || PRIMARY_HOUSEHOLD_ID;
-  const household = findHousehold(targetFamilyId);
-  if (household) {
-    if (!household[normTable]) {
-      household[normTable] = [];
-    }
-    const arr = household[normTable];
-    const idx = arr.findIndex((x) => x.id === generated.id);
-    if (idx >= 0) {
-      arr[idx] = { ...arr[idx], ...generated };
-    } else {
-      arr.unshift(generated);
-    }
+  const targetFamilyId = payload.family_id || payload.familyId || PRIMARY_HOUSEHOLD_ID2;
+  if (token === "demo-token" || targetFamilyId === "demo-family-kumar") {
+    if (table === "events") sharedFallbackEvents.unshift(generated);
+    else if (table === "groceries") sharedFallbackGroceries.unshift(generated);
+    else if (table === "expenses") sharedFallbackExpenses.unshift(generated);
+    else if (table === "bills") sharedFallbackBills.unshift(generated);
+    else if (table === "reminders") sharedFallbackReminders.unshift(generated);
+    else if (table === "medicines") sharedFallbackMedicines.unshift(generated);
+    else if (table === "medicine_logs") sharedFallbackMedicineLogs.unshift(generated);
+    else if (table === "family_knowledge") sharedFallbackKnowledge.unshift(generated);
+    return generated;
   }
-  if (table === "events") {
-    if (!sharedFallbackEvents.some((e) => e.id === generated.id || e.title === generated.title && e.date === generated.date)) {
-      sharedFallbackEvents.unshift(generated);
-    }
-  } else if (table === "groceries") {
-    if (!sharedFallbackGroceries.some((g) => g.id === generated.id || g.name?.toLowerCase() === generated.name?.toLowerCase() && g.is_purchased === generated.is_purchased)) {
-      sharedFallbackGroceries.unshift(generated);
-    }
-  } else if (table === "expenses") {
-    if (!sharedFallbackExpenses.some((x) => x.id === generated.id || x.title === generated.title && x.amount === generated.amount && x.date === generated.date)) {
-      sharedFallbackExpenses.unshift(generated);
-    }
-  } else if (table === "bills") {
-    if (!sharedFallbackBills.some((b) => b.id === generated.id || b.title === generated.title && b.due_date === generated.due_date)) {
-      sharedFallbackBills.unshift(generated);
-    }
-  } else if (table === "reminders") {
-    if (!sharedFallbackReminders.some((r) => r.id === generated.id || r.title === generated.title && r.date_time === generated.date_time)) {
-      sharedFallbackReminders.unshift(generated);
-    }
-  } else if (table === "medicines") {
-    if (!sharedFallbackMedicines.some((m) => m.id === generated.id || m.name?.toLowerCase() === generated.name?.toLowerCase() && (m.person_name || m.personName) === (generated.person_name || generated.personName))) {
-      sharedFallbackMedicines.unshift(generated);
-    }
-  } else if (table === "medicine_logs") {
-    if (!sharedFallbackMedicineLogs.some((l) => l.id === generated.id)) {
-      sharedFallbackMedicineLogs.unshift(generated);
-    }
-  } else if (table === "family_knowledge") {
-    if (!sharedFallbackKnowledge.some((k) => k.id === generated.id || k.content === generated.content)) {
-      sharedFallbackKnowledge.unshift(generated);
-    }
-  }
-  await syncToCloudStore();
-  if (!SUPABASE_URL || token === "demo-token" || token === SUPABASE_ANON_KEY || token.startsWith("hb-sess-")) return generated;
-  const url = `${SUPABASE_URL}/rest/v1/${table}`;
-  let dbBody = sanitizePayloadForPostgres(toSnakeDbRecord(generated));
-  for (let attempt = 0; attempt < 8; attempt++) {
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        },
-        body: JSON.stringify(dbBody)
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        const missingCol = extractMissingDbColumn(errText);
-        if (missingCol && missingCol in dbBody) {
-          const { [missingCol]: _removed, ...rest } = dbBody;
-          dbBody = rest;
-          continue;
-        }
-        console.warn(`Could not insert into ${table}: ${errText}`);
-        return generated;
-      }
-      const data = await res.json();
-      const row = Array.isArray(data) ? data[0] : data || generated;
-      return { ...generated, ...row || {} };
-    } catch (e) {
-      console.warn(`Failed insert into ${table}:`, e);
-      return generated;
-    }
+  if (isSupabaseBackendReady()) {
+    const saved = await upsertTableRowDb(table, targetFamilyId, generated);
+    return { ...generated, ...saved };
   }
   return generated;
 };
-function syncLinkedEventReminders(household, eventId, action, updatedEvent, previousTitle) {
-  if (!household || !Array.isArray(household.reminders)) return;
-  const rems = household.reminders;
-  if (action === "delete") {
-    for (let i = rems.length - 1; i >= 0; i--) {
-      const r = rems[i];
-      const matchesId = r?.eventId === eventId || r?.event_id === eventId;
-      const matchesTitle = previousTitle && r?.category === "Event Reminder" && String(r?.title || "").toLowerCase().endsWith(`: ${previousTitle.toLowerCase()}`);
-      if (matchesId || matchesTitle) {
-        if (r?.id) deletedItemIds.add(r.id);
-        rems.splice(i, 1);
-      }
-    }
-    return;
-  }
-  if (action === "update" && updatedEvent && updatedEvent.date && updatedEvent.time) {
-    const newTitle = String(updatedEvent.title || "Event").replace(/\[DEMO\]\s*/g, "");
-    for (const r of rems) {
-      const matchesId = r?.eventId === eventId || r?.event_id === eventId;
-      const matchesTitle = previousTitle && r?.category === "Event Reminder" && String(r?.title || "").toLowerCase().endsWith(`: ${previousTitle.toLowerCase()}`);
-      if (matchesId || matchesTitle) {
-        const offsetMins = Number(r.offsetMinutes ?? r.offset_minutes ?? updatedEvent.reminderMinutesBefore ?? 0);
-        if (offsetMins > 0) {
-          const [y, mo, d] = String(updatedEvent.date).split("-").map(Number);
-          const [hh, mm] = String(updatedEvent.time).split(":").map(Number);
-          const dt = new Date(Date.UTC(y || 2026, (mo || 1) - 1, d || 1, isNaN(hh) ? 10 : hh, isNaN(mm) ? 0 : mm, 0));
-          dt.setUTCMinutes(dt.getUTCMinutes() - offsetMins);
-          const outDate = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
-          const outTime = `${String(dt.getUTCHours()).padStart(2, "0")}:${String(dt.getUTCMinutes()).padStart(2, "0")}`;
-          const newDateTime = `${outDate} ${outTime}`;
-          const offsetLabel = offsetMins >= 1440 ? `${Math.round(offsetMins / 1440)} day(s)` : offsetMins >= 60 && offsetMins % 60 === 0 ? `${offsetMins / 60} hour(s)` : `${offsetMins} minutes`;
-          r.dateTime = newDateTime;
-          r.date_time = newDateTime;
-          r.title = `Reminder (${offsetLabel} before): ${newTitle}`;
-          r.completed = false;
-        }
-      }
-    }
-  }
-}
 var updateFamilyData = async (table, id, payload, token) => {
-  await syncFromCloudStore(true, true);
   const cleanPayload = sanitizePayloadForPostgres(payload);
-  const normTable = normalizeTableName(table);
-  const targetFamilyId = payload.family_id || payload.familyId;
-  let updatedInHousehold = false;
-  if (targetFamilyId) {
-    const household = findHousehold(targetFamilyId);
-    if (household && household[normTable]) {
-      const arr = household[normTable];
+  const targetFamilyId = payload.family_id || payload.familyId || PRIMARY_HOUSEHOLD_ID2;
+  if (token === "demo-token" || targetFamilyId === "demo-family-kumar") {
+    const patchInPlace = (arr) => {
       const idx = arr.findIndex((x) => x.id === id);
-      if (idx >= 0) {
-        const prevTitle = arr[idx]?.title;
-        arr[idx] = { ...arr[idx], ...cleanPayload };
-        if (normTable === "events") syncLinkedEventReminders(household, id, "update", arr[idx], prevTitle);
-        updatedInHousehold = true;
-      }
-    }
+      if (idx >= 0) arr[idx] = { ...arr[idx], ...cleanPayload };
+    };
+    if (table === "events") patchInPlace(sharedFallbackEvents);
+    else if (table === "groceries") patchInPlace(sharedFallbackGroceries);
+    else if (table === "bills") patchInPlace(sharedFallbackBills);
+    else if (table === "expenses") patchInPlace(sharedFallbackExpenses);
+    else if (table === "reminders") patchInPlace(sharedFallbackReminders);
+    else if (table === "medicines") patchInPlace(sharedFallbackMedicines);
+    else if (table === "family_knowledge") patchInPlace(sharedFallbackKnowledge);
+    return cleanPayload;
   }
-  if (!updatedInHousehold) {
-    for (const h of serverHouseholdStore.values()) {
-      if (h[normTable]) {
-        const arr = h[normTable];
-        const idx = arr.findIndex((x) => x.id === id);
-        if (idx >= 0) {
-          const prevTitle = arr[idx]?.title;
-          arr[idx] = { ...arr[idx], ...cleanPayload };
-          if (normTable === "events") syncLinkedEventReminders(h, id, "update", arr[idx], prevTitle);
-          updatedInHousehold = true;
-          break;
-        }
-      }
+  if (isSupabaseBackendReady()) {
+    const prevRow = table === "events" ? await getRowByIdDb("events", targetFamilyId, id) : null;
+    const updated = await patchTableRowDb(table, targetFamilyId, id, cleanPayload);
+    if (table === "events") {
+      await syncLinkedEventRemindersDb(targetFamilyId, id, "update", updated, prevRow?.title);
     }
-  }
-  if (table === "events") {
-    const idx = sharedFallbackEvents.findIndex((e) => e.id === id);
-    if (idx >= 0) sharedFallbackEvents[idx] = { ...sharedFallbackEvents[idx], ...cleanPayload };
-  } else if (table === "groceries") {
-    const idx = sharedFallbackGroceries.findIndex((g) => g.id === id);
-    if (idx >= 0) sharedFallbackGroceries[idx] = { ...sharedFallbackGroceries[idx], ...cleanPayload };
-  } else if (table === "bills") {
-    const idx = sharedFallbackBills.findIndex((b) => b.id === id);
-    if (idx >= 0) sharedFallbackBills[idx] = { ...sharedFallbackBills[idx], ...cleanPayload };
-  } else if (table === "expenses") {
-    const idx = sharedFallbackExpenses.findIndex((x) => x.id === id);
-    if (idx >= 0) sharedFallbackExpenses[idx] = { ...sharedFallbackExpenses[idx], ...cleanPayload };
-  } else if (table === "reminders") {
-    const idx = sharedFallbackReminders.findIndex((r) => r.id === id);
-    if (idx >= 0) sharedFallbackReminders[idx] = { ...sharedFallbackReminders[idx], ...cleanPayload };
-  } else if (table === "medicines") {
-    const idx = sharedFallbackMedicines.findIndex((m) => m.id === id);
-    if (idx >= 0) sharedFallbackMedicines[idx] = { ...sharedFallbackMedicines[idx], ...cleanPayload };
-  } else if (table === "family_knowledge") {
-    const idx = sharedFallbackKnowledge.findIndex((k) => k.id === id);
-    if (idx >= 0) sharedFallbackKnowledge[idx] = { ...sharedFallbackKnowledge[idx], ...cleanPayload };
-  }
-  await syncToCloudStore();
-  if (!SUPABASE_URL || token === "demo-token" || token === SUPABASE_ANON_KEY || token.startsWith("hb-sess-")) return cleanPayload;
-  const url = `${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`;
-  let dbBody = sanitizePayloadForPostgres(toSnakeDbRecord(cleanPayload));
-  for (let attempt = 0; attempt < 8; attempt++) {
-    try {
-      const res = await fetch(url, {
-        method: "PATCH",
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        },
-        body: JSON.stringify(dbBody)
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        const missingCol = extractMissingDbColumn(errText);
-        if (missingCol && missingCol in dbBody) {
-          const { [missingCol]: _removed, ...rest } = dbBody;
-          dbBody = rest;
-          continue;
-        }
-        console.warn(`Could not update in ${table}: ${errText}`);
-        return cleanPayload;
-      }
-      const data = await res.json();
-      const row = Array.isArray(data) ? data[0] : data;
-      return { ...cleanPayload, ...row || {} };
-    } catch (e) {
-      console.warn(`Failed update into ${table}:`, e);
-      return cleanPayload;
-    }
+    return { ...cleanPayload, ...updated };
   }
   return cleanPayload;
 };
-var deleteFamilyData = async (table, id, token) => {
-  await syncFromCloudStore(true, true);
-  deletedItemIds.add(id);
-  const normTable = normalizeTableName(table);
-  for (const h of serverHouseholdStore.values()) {
-    if (h[normTable]) {
-      const arr = h[normTable];
-      const idx = arr.findIndex((x) => x.id === id);
-      if (idx >= 0) {
-        const removedTitle = arr[idx]?.title;
-        arr.splice(idx, 1);
-        if (normTable === "events") syncLinkedEventReminders(h, id, "delete", void 0, removedTitle);
-      }
+var deleteFamilyData = async (table, id, token, familyId) => {
+  const targetFamilyId = familyId || PRIMARY_HOUSEHOLD_ID2;
+  if (token === "demo-token" || targetFamilyId === "demo-family-kumar") {
+    const removeInPlace = (arr) => {
+      const idx = arr.findIndex((item) => item.id === id);
+      if (idx >= 0) arr.splice(idx, 1);
+    };
+    if (table === "events") removeInPlace(sharedFallbackEvents);
+    else if (table === "groceries") removeInPlace(sharedFallbackGroceries);
+    else if (table === "bills") removeInPlace(sharedFallbackBills);
+    else if (table === "expenses") removeInPlace(sharedFallbackExpenses);
+    else if (table === "reminders") removeInPlace(sharedFallbackReminders);
+    else if (table === "medicines") removeInPlace(sharedFallbackMedicines);
+    else if (table === "family_knowledge") removeInPlace(sharedFallbackKnowledge);
+    return true;
+  }
+  if (isSupabaseBackendReady()) {
+    const prevRow = table === "events" ? await getRowByIdDb("events", targetFamilyId, id) : null;
+    const ok = await deleteTableRowDb(table, targetFamilyId, id);
+    if (ok && table === "events") {
+      await syncLinkedEventRemindersDb(targetFamilyId, id, "delete", void 0, prevRow?.title);
     }
+    return ok;
   }
-  const removeInPlace = (arr) => {
-    const idx = arr.findIndex((item) => item.id === id);
-    if (idx >= 0) arr.splice(idx, 1);
-  };
-  if (table === "events") removeInPlace(sharedFallbackEvents);
-  else if (table === "groceries") removeInPlace(sharedFallbackGroceries);
-  else if (table === "bills") removeInPlace(sharedFallbackBills);
-  else if (table === "expenses") removeInPlace(sharedFallbackExpenses);
-  else if (table === "reminders") removeInPlace(sharedFallbackReminders);
-  else if (table === "medicines") removeInPlace(sharedFallbackMedicines);
-  else if (table === "family_knowledge") removeInPlace(sharedFallbackKnowledge);
-  await syncToCloudStore();
-  if (!SUPABASE_URL || token === "demo-token" || token === SUPABASE_ANON_KEY || token.startsWith("hb-sess-")) return true;
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`, {
-      method: "DELETE",
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${token}`
-      }
-    });
-    return res.ok;
-  } catch (err) {
-    console.error(`Error deleting from ${table}:`, err);
-    return false;
-  }
+  return true;
 };
 var queryOllama = async (prompt) => {
   try {
@@ -5748,7 +6418,8 @@ app.get("/api/health", (req, res) => {
     version: "2.0.0",
     llmConfigured: Boolean(GEMINI_API_KEY || OPENAI_API_KEY),
     provider: GEMINI_API_KEY ? "Google Gemini" : OPENAI_API_KEY ? "OpenAI" : "None",
-    supabaseConnected: Boolean(SUPABASE_URL && SUPABASE_ANON_KEY),
+    supabaseConnected: isSupabaseBackendReady(),
+    storageBackend: isSupabaseBackendReady() ? "supabase-postgres" : "unconfigured",
     timestamp: (/* @__PURE__ */ new Date()).toISOString()
   });
 });
@@ -5756,34 +6427,58 @@ var extractPdfTextFallback = (buffer) => {
   const binary = buffer.toString("latin1");
   const chunks = [];
   const isReadableChunk = (str) => {
-    if (!str || str.length < 2) return false;
-    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-    return printable.length / str.length >= 0.7;
+    if (!str || str.length < 1) return false;
+    const printable = str.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+    return printable.length / str.length >= 0.65;
   };
-  const tjRegex = /\(([^)]+)\)\s*(?:Tj|'|")/g;
-  let m;
-  while ((m = tjRegex.exec(binary)) !== null) {
-    if (m[1].length > 1 && isReadableChunk(m[1])) {
-      chunks.push(sanitizeTextForPostgres(m[1]));
+  const extractFromStreamText = (text) => {
+    const tjRegex = /\(([^)\\]*(?:\\.[^)\\]*)*)\)\s*(?:Tj|'|")/g;
+    let m;
+    while ((m = tjRegex.exec(text)) !== null) {
+      const unescaped = m[1].replace(/\\([()\\])/g, "$1");
+      if (unescaped.trim().length >= 1 && isReadableChunk(unescaped)) {
+        chunks.push(sanitizeTextForPostgres(unescaped));
+      }
     }
-  }
-  const tjArray = /\[([^\]]+)\]\s*TJ/g;
-  while ((m = tjArray.exec(binary)) !== null) {
-    const inner = m[1];
-    const parenMatches = inner.match(/\(([^)]+)\)/g);
-    if (parenMatches) {
-      for (const p of parenMatches) {
-        const raw = p.slice(1, -1);
-        if (isReadableChunk(raw)) {
-          chunks.push(sanitizeTextForPostgres(raw));
+    const tjArray = /\[([^\]]+)\]\s*TJ/g;
+    while ((m = tjArray.exec(text)) !== null) {
+      const inner = m[1];
+      const parenMatches = inner.match(/\(([^)\\]*(?:\\.[^)\\]*)*)\)/g);
+      if (parenMatches) {
+        let joined = "";
+        for (const p of parenMatches) {
+          const raw = p.slice(1, -1).replace(/\\([()\\])/g, "$1");
+          joined += raw;
+        }
+        if (joined.trim().length >= 1 && isReadableChunk(joined)) {
+          chunks.push(sanitizeTextForPostgres(joined));
         }
       }
     }
+  };
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let sm;
+  while ((sm = streamRegex.exec(binary)) !== null) {
+    const rawBytes = Buffer.from(sm[1], "latin1");
+    try {
+      const inflated = zlib.inflateSync(rawBytes).toString("latin1");
+      extractFromStreamText(inflated);
+    } catch {
+      try {
+        const inflatedRaw = zlib.inflateRawSync(rawBytes).toString("latin1");
+        extractFromStreamText(inflatedRaw);
+      } catch {
+        extractFromStreamText(sm[1]);
+      }
+    }
   }
-  const combined = chunks.join(" ").replace(/\\([()\\])/g, "$1").replace(/\s+/g, " ").trim();
+  if (chunks.length === 0) {
+    extractFromStreamText(binary);
+  }
+  const combined = chunks.join(" ").replace(/\s+/g, " ").trim();
   const sanitized = sanitizeTextForPostgres(combined);
-  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
-  if (sanitized.length < 15 || printableOverall.length / (sanitized.length || 1) < 0.7) {
+  const printableOverall = sanitized.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+/:=-]/g) || [];
+  if (sanitized.length < 10 || printableOverall.length / (sanitized.length || 1) < 0.65) {
     return "";
   }
   return sanitized;
@@ -6045,405 +6740,132 @@ app.post("/api/ai/reset-demo-state", (req, res) => {
 });
 app.post("/api/auth/signup", async (req, res) => {
   try {
-    await syncFromCloudStore(true, true);
-    const { email, password, name, familyName = "Family Household", inviteCode, relation = "Member", role = "Member", mode = "join" } = req.body;
+    const { email, password, name, familyName = "Family Household", inviteCode, relation = "Member", role = "Member", mode = "join", phone = "" } = req.body;
     if (!email || !name) {
       res.status(400).json({ error: "Name and email are required." });
       return;
     }
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanCode = inviteCode ? String(inviteCode).trim().toUpperCase() : "";
-    let household;
-    let userRole = role;
-    if (mode === "join" || cleanCode || cleanCode === "HB-849201") {
-      household = findHousehold(void 0, cleanCode || "HB-849201");
-      userRole = role || "Member";
-    } else {
-      const targetFamilyId = "fam-" + crypto.randomUUID().slice(0, 8);
-      const targetFamilyName = familyName || `${name}'s Household`;
-      const finalInviteCode = "HB-" + Math.random().toString(36).substring(2, 8).toUpperCase();
-      userRole = "Admin";
-      household = {
-        id: targetFamilyId,
-        name: targetFamilyName,
-        inviteCode: finalInviteCode,
-        createdBy: cleanEmail,
-        members: []
-      };
-      serverHouseholdStore.set(targetFamilyId, household);
+    if (isSupabaseBackendReady()) {
+      const result = await authenticateOrProvisionSupabaseUser({
+        email: String(email),
+        password: password ? String(password) : void 0,
+        name: String(name),
+        familyName: String(familyName || "Family Household"),
+        inviteCode: inviteCode ? String(inviteCode) : void 0,
+        relation: String(relation || "Member"),
+        role: String(role || "Member"),
+        mode: mode === "create" ? "create" : "join",
+        phone: String(phone || "")
+      });
+      res.json({
+        success: true,
+        token: result.accessToken,
+        access_token: result.accessToken,
+        refresh_token: result.refreshToken,
+        user: result.user
+      });
+      return;
     }
-    const userId = "usr-" + crypto.randomUUID().slice(0, 8);
-    const newUser = {
-      id: userId,
-      email: cleanEmail,
-      name: String(name).trim(),
-      avatar: "\u{1F468}\u200D\u{1F4BC}",
-      role: userRole,
-      relation: relation || "Member",
-      familyId: household.id,
-      familyName: household.name,
-      inviteCode: household.inviteCode
-    };
-    serverRegisteredUsers.set(cleanEmail, newUser);
-    const existingIdx = household.members.findIndex((m) => m.email.toLowerCase() === cleanEmail);
-    const memberRecord = {
-      id: "m-" + userId,
-      userId,
-      name: newUser.name,
-      relation: newUser.relation,
-      role: newUser.role,
-      email: cleanEmail,
-      phone: req.body?.phone || ""
-    };
-    if (existingIdx >= 0) {
-      household.members[existingIdx] = memberRecord;
-    } else {
-      household.members.push(memberRecord);
-    }
-    const token = generateSessionToken(newUser);
-    serverSessions.set(token, {
-      token,
-      user: newUser,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1e3
-    });
-    await syncToCloudStore();
-    res.json({
-      success: true,
-      token,
-      access_token: token,
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        avatar: newUser.avatar,
-        role: newUser.role,
-        relation: newUser.relation,
-        familyId: newUser.familyId,
-        familyName: newUser.familyName,
-        inviteCode: newUser.inviteCode
-      }
-    });
+    res.status(503).json({ error: "Supabase authentication is not configured." });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Registration failed." });
+    res.status(400).json({ error: err.message || "Registration failed." });
   }
 });
 app.post("/api/auth/login", async (req, res) => {
   try {
-    await syncFromCloudStore(true, true);
     const { email, password } = req.body;
     if (!email) {
       res.status(400).json({ error: "Email is required." });
       return;
     }
-    const cleanEmail = String(email).trim().toLowerCase();
-    let user = serverRegisteredUsers.get(cleanEmail);
-    if (!user) {
-      if (cleanEmail === "harleysham6925@gmail.com" || cleanEmail.includes("harleysham")) {
-        user = {
-          id: "usr-father-sham",
-          email: cleanEmail,
-          name: "sham",
-          avatar: "\u{1F468}\u200D\u{1F4BC}",
-          role: "Admin",
-          relation: "Father / Dad",
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: "Family Household",
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      } else if (cleanEmail === "shamsampth06@gmail.com" || cleanEmail.includes("shamsampth")) {
-        user = {
-          id: "usr-son-sha",
-          email: cleanEmail,
-          name: "sha",
-          avatar: "\u{1F466}",
-          role: "Member",
-          relation: "Son",
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: "Family Household",
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      } else if (cleanEmail.includes("sneha")) {
-        user = {
-          id: "usr-sister-sneha",
-          email: cleanEmail,
-          name: "sneha",
-          avatar: "\u{1F467}",
-          role: "Member",
-          relation: "Sister",
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: "Family Household",
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      } else {
-        const autoName = cleanEmail.split("@")[0].replace(/[._-]/g, " ");
-        const capitalized = autoName.charAt(0).toUpperCase() + autoName.slice(1);
-        user = {
-          id: "usr-" + crypto.randomUUID().slice(0, 8),
-          email: cleanEmail,
-          name: capitalized,
-          avatar: "\u{1F468}\u200D\u{1F4BC}",
-          role: "Member",
-          relation: "Member",
-          familyId: PRIMARY_HOUSEHOLD_ID,
-          familyName: "Family Household",
-          inviteCode: PRIMARY_INVITE_CODE
-        };
-        serverRegisteredUsers.set(cleanEmail, user);
-      }
+    if (isSupabaseBackendReady()) {
+      const result = await authenticateOrProvisionSupabaseUser({
+        email: String(email),
+        password: password ? String(password) : void 0,
+        mode: "login"
+      });
+      res.json({
+        success: true,
+        token: result.accessToken,
+        access_token: result.accessToken,
+        refresh_token: result.refreshToken,
+        user: result.user
+      });
+      return;
     }
-    const household = findHousehold(user.familyId, user.inviteCode);
-    if (household) {
-      const existingIdx = household.members.findIndex((m) => m.email.toLowerCase() === cleanEmail);
-      const memberRecord = {
-        id: "m-" + user.id,
-        userId: user.id,
-        name: user.name,
-        relation: user.relation || "Member",
-        role: user.role || "Member",
-        email: cleanEmail
-      };
-      if (existingIdx >= 0) {
-        household.members[existingIdx] = { ...household.members[existingIdx], ...memberRecord };
-      } else {
-        household.members.push(memberRecord);
-      }
-    }
-    const token = generateSessionToken(user);
-    serverSessions.set(token, {
-      token,
-      user,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1e3
-    });
-    await syncToCloudStore();
-    res.json({
-      success: true,
-      token,
-      access_token: token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        role: user.role,
-        relation: user.relation,
-        familyId: user.familyId,
-        familyName: user.familyName,
-        inviteCode: user.inviteCode
-      }
-    });
+    res.status(503).json({ error: "Supabase authentication is not configured." });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Login failed." });
+    res.status(401).json({ error: err.message || "Login failed." });
   }
 });
 app.post("/api/auth/google", async (req, res) => {
   try {
-    await syncFromCloudStore(true, true);
     const { email, name, inviteCode, relation = "Member", role = "Member", mode = "create" } = req.body;
     if (!email) {
       res.status(400).json({ error: "Google account email is required." });
       return;
     }
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanName = String(name || cleanEmail.split("@")[0]).trim();
-    const cleanCode = inviteCode ? String(inviteCode).trim().toUpperCase() : "";
-    let user = serverRegisteredUsers.get(cleanEmail);
-    let household;
-    if (user) {
-      if (cleanCode && (mode === "join" || user.inviteCode !== cleanCode)) {
-        household = findHousehold(void 0, cleanCode);
-        user.familyId = household.id;
-        user.familyName = household.name;
-        user.inviteCode = household.inviteCode;
-        if (relation) user.relation = relation;
-        if (role) user.role = role;
-      } else if (mode === "create" && !cleanEmail.includes("sham") && !cleanEmail.includes("sneha")) {
-        const targetFamilyId = "fam-" + crypto.randomUUID().slice(0, 8);
-        const targetFamilyName = `${cleanName}'s Household`;
-        const finalInviteCode = "HB-" + Math.random().toString(36).substring(2, 8).toUpperCase();
-        household = {
-          id: targetFamilyId,
-          name: targetFamilyName,
-          inviteCode: finalInviteCode,
-          createdBy: cleanEmail,
-          members: []
-        };
-        serverHouseholdStore.set(targetFamilyId, household);
-        user.familyId = household.id;
-        user.familyName = household.name;
-        user.inviteCode = household.inviteCode;
-        user.role = "Admin";
-        if (relation) user.relation = relation;
-      } else {
-        household = findHousehold(user.familyId, user.inviteCode);
-      }
-      if (name) user.name = cleanName;
-      if (cleanEmail === "harleysham6925@gmail.com") {
-        user.role = "Admin";
-        user.relation = "Father / Dad";
-        user.familyId = PRIMARY_HOUSEHOLD_ID;
-        user.familyName = "Family Household";
-        user.inviteCode = PRIMARY_INVITE_CODE;
-      } else if (cleanEmail === "shamsampth06@gmail.com") {
-        user.role = "Member";
-        user.relation = "Son";
-        user.familyId = PRIMARY_HOUSEHOLD_ID;
-        user.familyName = "Family Household";
-        user.inviteCode = PRIMARY_INVITE_CODE;
-      } else if (cleanEmail.includes("sneha")) {
-        user.role = "Member";
-        user.relation = "Sister";
-        user.familyId = PRIMARY_HOUSEHOLD_ID;
-        user.familyName = "Family Household";
-        user.inviteCode = PRIMARY_INVITE_CODE;
-      }
-    } else {
-      if (cleanEmail === "harleysham6925@gmail.com") {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      } else if (cleanEmail === "shamsampth06@gmail.com") {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      } else if (cleanEmail.includes("sneha")) {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      } else if (cleanCode) {
-        household = findHousehold(void 0, cleanCode);
-      } else if (mode === "create" || !cleanCode) {
-        const targetFamilyId = "fam-" + crypto.randomUUID().slice(0, 8);
-        const targetFamilyName = `${cleanName}'s Household`;
-        const finalInviteCode = "HB-" + Math.random().toString(36).substring(2, 8).toUpperCase();
-        household = {
-          id: targetFamilyId,
-          name: targetFamilyName,
-          inviteCode: finalInviteCode,
-          createdBy: cleanEmail,
-          members: []
-        };
-        serverHouseholdStore.set(targetFamilyId, household);
-      } else {
-        household = findHousehold(PRIMARY_HOUSEHOLD_ID, PRIMARY_INVITE_CODE);
-      }
-      const userId = "usr-" + crypto.randomUUID().slice(0, 8);
-      const isFather = cleanEmail === "harleysham6925@gmail.com";
-      const isSon = cleanEmail === "shamsampth06@gmail.com";
-      const isSister = cleanEmail.includes("sneha");
-      user = {
-        id: isFather ? "usr-father-sham" : isSon ? "usr-son-sha" : isSister ? "usr-sister-sneha" : userId,
-        email: cleanEmail,
-        name: cleanName,
-        avatar: isSon ? "\u{1F466}" : isSister ? "\u{1F467}" : "\u{1F468}\u200D\u{1F4BC}",
-        role: isFather ? "Admin" : isSon || isSister ? "Member" : cleanCode ? role || "Member" : "Admin",
-        relation: isFather ? "Father / Dad" : isSon ? "Son" : isSister ? "Sister" : relation || (cleanCode ? "Member" : "Father"),
-        familyId: household.id,
-        familyName: household.name,
-        inviteCode: household.inviteCode
-      };
-      serverRegisteredUsers.set(cleanEmail, user);
+    if (isSupabaseBackendReady()) {
+      const result = await authenticateOrProvisionSupabaseUser({
+        email: String(email),
+        name: name ? String(name) : void 0,
+        inviteCode: inviteCode ? String(inviteCode) : void 0,
+        relation: String(relation || "Member"),
+        role: String(role || "Member"),
+        mode: inviteCode ? "join" : mode === "join" ? "join" : "create",
+        isGoogle: true
+      });
+      res.json({
+        success: true,
+        token: result.accessToken,
+        access_token: result.accessToken,
+        refresh_token: result.refreshToken,
+        user: result.user
+      });
+      return;
     }
-    const existingIdx = household.members.findIndex((m) => m.email?.toLowerCase() === cleanEmail);
-    const memberRecord = {
-      id: "m-" + user.id,
-      userId: user.id,
-      name: user.name,
-      relation: user.relation,
-      role: user.role,
-      email: cleanEmail,
-      phone: ""
-    };
-    if (existingIdx >= 0) {
-      household.members[existingIdx] = { ...household.members[existingIdx], ...memberRecord };
-    } else {
-      household.members.push(memberRecord);
-    }
-    household.members = dedupeServerMembers(household.members);
-    const token = generateSessionToken(user);
-    serverSessions.set(token, {
-      token,
-      user,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1e3
-    });
-    await syncToCloudStore();
-    res.json({
-      success: true,
-      token,
-      access_token: token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        role: user.role,
-        relation: user.relation,
-        familyId: user.familyId,
-        familyName: user.familyName,
-        inviteCode: user.inviteCode
-      }
-    });
+    res.status(503).json({ error: "Supabase authentication is not configured." });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Google authentication failed." });
+    res.status(400).json({ error: err.message || "Google authentication failed." });
   }
 });
-app.get("/api/auth/me", authenticateUser, (req, res) => {
+app.get("/api/auth/me", authenticateUser, async (req, res) => {
   const user = req.user;
-  const cleanEmail = user.email ? user.email.toLowerCase() : "";
-  const registered = cleanEmail ? serverRegisteredUsers.get(cleanEmail) : null;
-  const household = findHousehold(registered?.familyId || user.familyId, registered?.inviteCode || user.inviteCode);
   res.json({
     success: true,
     user: {
-      id: registered?.id || user.id,
-      name: registered?.name || user.name,
-      email: registered?.email || user.email,
-      avatar: registered?.avatar || "\u{1F468}\u200D\u{1F4BC}",
-      role: registered?.role || user.role || "Member",
-      relation: registered?.relation || user.relation || "Member",
-      familyId: household.id,
-      familyName: household.name,
-      inviteCode: household.inviteCode
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      avatar: "\u{1F468}\u200D\u{1F4BC}",
+      role: user.role || "Member",
+      relation: user.relation || "Member",
+      familyId: user.familyId,
+      familyName: user.familyName || "Family Household",
+      inviteCode: user.inviteCode || PRIMARY_INVITE_CODE2
     }
   });
 });
 app.get("/api/family/hub", authenticateUser, async (req, res) => {
   const user = req.user;
   try {
-    await syncFromCloudStore(true, false);
-    let household = findHousehold(user.familyId, req.query?.code || user.inviteCode);
-    const cleanUserEmail = user.email ? user.email.toLowerCase() : "";
-    if (cleanUserEmail && household) {
-      const existingIdx = household.members.findIndex((m) => m.email?.toLowerCase() === cleanUserEmail);
-      if (existingIdx < 0) {
-        await syncFromCloudStore(true, true);
-        household = findHousehold(user.familyId, req.query?.code || user.inviteCode);
-        if (!household.members.some((m) => m.email?.toLowerCase() === cleanUserEmail)) {
-          household.members.push({
-            id: "m-" + user.id,
-            userId: user.id,
-            name: user.name,
-            relation: user.relation || "Member",
-            role: user.role || "Member",
-            email: cleanUserEmail
-          });
-          household.members = dedupeServerMembers(household.members);
-          await syncToCloudStore();
-        }
-      }
-    }
-    const cleanMembers = dedupeServerMembers(household.members);
+    const snapshot = await fetchHouseholdSnapshotDb(user.familyId, user);
+    const cleanMembers = dedupeServerMembers(snapshot.members);
     res.setHeader("Cache-Control", "no-store");
     res.json({
       success: true,
-      familyId: household.id,
-      familyName: household.name,
-      inviteCode: household.inviteCode,
+      familyId: snapshot.familyId,
+      familyName: snapshot.familyName,
+      inviteCode: snapshot.inviteCode,
       currentUser: {
         id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
         relation: user.relation || "Member",
-        familyId: household.id,
-        familyName: household.name,
-        inviteCode: household.inviteCode
+        familyId: snapshot.familyId,
+        familyName: snapshot.familyName,
+        inviteCode: snapshot.inviteCode
       },
       members: cleanMembers
     });
@@ -6459,32 +6881,12 @@ app.post("/api/family/join", authenticateUser, async (req, res) => {
     res.status(400).json({ error: "Family invitation code is required." });
     return;
   }
-  const cleanCode = String(inviteCode).trim().toUpperCase();
-  await syncFromCloudStore(true, true);
-  const household = findHousehold(void 0, cleanCode);
-  const existingIdx = household.members.findIndex((m) => m.email?.toLowerCase() === user.email?.toLowerCase());
-  const memberEntry = {
-    id: `m_${user.id}`,
-    userId: user.id,
-    name: user.name,
-    relation,
-    role,
-    email: user.email
-  };
-  if (existingIdx >= 0) {
-    household.members[existingIdx] = memberEntry;
-  } else {
-    household.members.push(memberEntry);
+  try {
+    const joined = await joinHouseholdDb(user, String(inviteCode), String(relation), String(role));
+    res.json({ success: true, ...joined });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Failed to join household." });
   }
-  await syncToCloudStore();
-  res.json({
-    success: true,
-    familyId: household.id,
-    familyName: household.name,
-    inviteCode: household.inviteCode,
-    relation,
-    role
-  });
 });
 app.patch("/api/family/member-role", authenticateUser, async (req, res) => {
   const user = req.user;
@@ -6493,16 +6895,43 @@ app.patch("/api/family/member-role", authenticateUser, async (req, res) => {
     res.status(403).json({ error: "Only Family Admins can manage household roles." });
     return;
   }
-  await syncFromCloudStore(true, true);
-  const fam = findHousehold(user.familyId);
-  if (fam) {
-    const member = fam.members.find((m) => m.id === memberId || m.userId === memberId);
-    if (member) {
-      member.role = newRole;
-    }
+  try {
+    await updateMemberRoleDb(user.familyId, String(memberId), String(newRole));
+    res.json({ success: true, memberId, newRole });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to update role." });
   }
-  await syncToCloudStore();
-  res.json({ success: true, memberId, newRole });
+});
+app.post("/api/documents/signed-url", authenticateUser, async (req, res) => {
+  const user = req.user;
+  const { storagePath, expiresIn = 300 } = req.body || {};
+  if (!storagePath) {
+    res.status(400).json({ error: "storagePath is required." });
+    return;
+  }
+  try {
+    const signedUrl = await createSignedDocumentUrlDb(user.familyId, String(storagePath), Number(expiresIn) || 300);
+    res.json({ success: true, signedUrl });
+  } catch (err) {
+    const status = String(err.message || "").includes("Unauthorized") ? 403 : 400;
+    res.status(status).json({ error: err.message || "Could not sign document URL." });
+  }
+});
+app.post("/api/documents/upload", authenticateUser, async (req, res) => {
+  const user = req.user;
+  const { storagePath, fileBase64, mimeType } = req.body || {};
+  if (!storagePath || !fileBase64) {
+    res.status(400).json({ error: "storagePath and fileBase64 are required." });
+    return;
+  }
+  try {
+    const buffer = Buffer.from(String(fileBase64), "base64");
+    const uploaded = await uploadDocumentBufferDb(user.familyId, String(storagePath), buffer, String(mimeType || "application/octet-stream"));
+    res.json({ success: true, ...uploaded });
+  } catch (err) {
+    const status = String(err.message || "").includes("Unauthorized") ? 403 : 500;
+    res.status(status).json({ error: err.message || "Document upload failed." });
+  }
 });
 var normalizeTableName = (table) => {
   const t = String(table || "").toLowerCase().trim();
@@ -6522,173 +6951,170 @@ app.post("/api/family/item", authenticateUser, async (req, res) => {
   const user = req.user;
   const body = req.body || {};
   const table = body.table || req.query.table;
-  const item = body.item || body.data;
-  const familyId = body.familyId || req.query.familyId;
-  if (!table || !item) {
+  const rawItem = body.item || body.data;
+  if (!table || !rawItem) {
     res.status(400).json({ error: "Table and valid item are required." });
     return;
   }
-  await syncFromCloudStore(true, true);
-  const household = findHousehold(familyId || user.familyId);
-  if (!household) {
-    res.status(404).json({ error: "Household not found." });
-    return;
-  }
+  const safeFamilyId = user.familyId;
+  const item = { ...rawItem };
   const normTable = normalizeTableName(table);
-  if (item && item.id) {
-    deletedItemIds.delete(item.id);
-  }
-  if (!household[normTable]) {
-    household[normTable] = [];
-  }
-  const targetArray = household[normTable];
-  const existingIdx = targetArray.findIndex((x) => x.id === item.id);
-  if (normTable === "events") {
-    if (existingIdx >= 0) {
-      const existingEv = targetArray[existingIdx];
-      if (existingEv.isPersonal && existingEv.userId !== user.id && existingEv.createdByName !== user.name) {
-        res.status(403).json({ error: "Unauthorized: Cannot modify a private personal event belonging to another family member." });
+  try {
+    if (normTable === "documents" && typeof item.fileUrl === "string" && item.fileUrl.startsWith("data:") && item.fileUrl.length > 2e5) {
+      res.status(413).json({ error: "Document file must be stored in private Supabase Storage instead of inline base64." });
+      return;
+    }
+    if (normTable === "events") {
+      const existingEv = item.id ? await getRowByIdDb("events", safeFamilyId, String(item.id)) : null;
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      if (existingEv) {
+        if (existingEv.isPersonal && existingEv.userId !== user.id && existingEv.createdByName !== user.name) {
+          res.status(403).json({ error: "Unauthorized: Cannot modify a private personal event belonging to another family member." });
+          return;
+        }
+        item.lastModifiedByName = user.name;
+        item.lastModifiedByRole = user.role;
+        item.lastModifiedAt = nowIso;
+        const changeAction = item.date && item.date !== existingEv.date || item.time && item.time !== existingEv.time ? "rescheduled" : "updated";
+        const existingHistory = Array.isArray(existingEv.history) ? existingEv.history : [];
+        item.history = [
+          ...existingHistory,
+          {
+            action: changeAction,
+            byName: user.name,
+            byRole: user.role,
+            timestamp: nowIso,
+            details: `${changeAction === "rescheduled" ? "Rescheduled" : "Updated"} by ${user.name} (${user.role})`
+          }
+        ];
+        if (existingEv.rsvps) {
+          item.rsvps = { ...existingEv.rsvps, ...item.rsvps || {} };
+        }
+        const mergedEvent = { ...existingEv, ...item, id: existingEv.id };
+        const saved2 = await upsertTableRowDb("events", safeFamilyId, mergedEvent);
+        await syncLinkedEventRemindersDb(safeFamilyId, existingEv.id, "update", saved2, existingEv.title);
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ success: true, item: saved2 });
+        return;
+      } else {
+        item.id = ensureUuid(item.id);
+        item.userId = item.userId || user.id;
+        item.createdByName = item.createdByName || user.name;
+        item.createdByRole = item.createdByRole || user.role;
+        item.createdAt = item.createdAt || nowIso;
+        item.priority = item.priority || "Medium";
+        if (!item.rsvps) {
+          item.rsvps = {};
+          const membersList = Array.isArray(item.membersInvolved) ? item.membersInvolved : [user.name];
+          membersList.forEach((m) => {
+            item.rsvps[m] = m.toLowerCase() === user.name.toLowerCase() ? "accepted" : "pending";
+          });
+        }
+        item.history = [
+          {
+            action: "created",
+            byName: user.name,
+            byRole: user.role,
+            timestamp: nowIso,
+            details: `Event created by ${user.name} (${user.role})`
+          }
+        ];
+        const saved2 = await upsertTableRowDb("events", safeFamilyId, item);
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ success: true, item: saved2 });
         return;
       }
-      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-      item.lastModifiedByName = user.name;
-      item.lastModifiedByRole = user.role;
-      item.lastModifiedAt = nowIso;
-      const changeAction = item.date !== existingEv.date || item.time !== existingEv.time ? "rescheduled" : "updated";
-      const existingHistory = Array.isArray(existingEv.history) ? existingEv.history : [];
-      item.history = [
-        ...existingHistory,
-        {
-          action: changeAction,
-          byName: user.name,
-          byRole: user.role,
-          timestamp: nowIso,
-          details: `${changeAction === "rescheduled" ? "Rescheduled" : "Updated"} by ${user.name} (${user.role})`
-        }
-      ];
-      if (existingEv.rsvps) {
-        item.rsvps = { ...existingEv.rsvps, ...item.rsvps || {} };
+    }
+    if (["reminders", "expenses", "documents"].includes(normTable) && item.id) {
+      const existingItem = await getRowByIdDb(table, safeFamilyId, String(item.id));
+      if (existingItem?.isPersonal && existingItem.userId !== user.id && existingItem.createdByName !== user.name) {
+        res.status(403).json({ error: "Unauthorized: Cannot modify a private personal item belonging to another family member." });
+        return;
       }
-      targetArray[existingIdx] = { ...existingEv, ...item };
-      syncLinkedEventReminders(household, existingEv.id, "update", targetArray[existingIdx], existingEv.title);
-    } else {
-      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      if (existingItem) {
+        const saved2 = await patchTableRowDb(table, safeFamilyId, String(item.id), item);
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ success: true, item: saved2 });
+        return;
+      }
       item.userId = item.userId || user.id;
       item.createdByName = item.createdByName || user.name;
-      item.createdByRole = item.createdByRole || user.role;
-      item.createdAt = item.createdAt || nowIso;
-      item.priority = item.priority || "Medium";
-      if (!item.rsvps) {
-        item.rsvps = {};
-        const membersList = Array.isArray(item.membersInvolved) ? item.membersInvolved : [user.name];
-        membersList.forEach((m) => {
-          item.rsvps[m] = m.toLowerCase() === user.name.toLowerCase() ? "accepted" : "pending";
-        });
-      }
-      item.history = [
-        {
-          action: "created",
-          byName: user.name,
-          byRole: user.role,
-          timestamp: nowIso,
-          details: `Event created by ${user.name} (${user.role})`
-        }
-      ];
-      targetArray.unshift(item);
     }
-  } else {
-    if (existingIdx >= 0) {
-      targetArray[existingIdx] = { ...targetArray[existingIdx], ...item };
-    } else {
-      targetArray.unshift(item);
-    }
+    const saved = await upsertTableRowDb(table, safeFamilyId, item);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ success: true, item: saved });
+  } catch (err) {
+    console.error("POST /api/family/item error:", err);
+    res.status(503).json({ error: err.message || "Database temporarily unavailable. The change was not saved, please try again." });
   }
-  const savedItem = await syncToCloudStore();
-  if (!savedItem) {
-    res.status(503).json({ error: "Cloud storage is temporarily unavailable. The change was not saved, please try again." });
-    return;
-  }
-  res.setHeader("Cache-Control", "no-store");
-  res.json({ success: true, item });
 });
 app.delete("/api/family/item", authenticateUser, async (req, res) => {
   const user = req.user;
   const body = req.body || {};
   const table = body.table || req.query.table;
   const id = body.id || req.query.id;
-  const familyId = body.familyId || req.query.familyId;
   if (!table || !id) {
     res.status(400).json({ error: "Table and item id are required." });
     return;
   }
-  await syncFromCloudStore(true, true);
-  const household = findHousehold(familyId || user.familyId);
-  if (!household) {
-    res.status(404).json({ error: "Household not found." });
-    return;
-  }
+  const safeFamilyId = user.familyId;
   const normTable = normalizeTableName(table);
-  const targetArray = household[normTable];
-  if (normTable === "events" && targetArray) {
-    const targetEvent = targetArray.find((x) => x.id === id);
-    if (targetEvent) {
-      const isOwner = targetEvent.userId === user.id || targetEvent.createdByName === user.name;
-      const isAdmin = user.role === "Admin" || user.role === "Parent" || user.role === "Co-Admin";
-      if (targetEvent.isPersonal && !isOwner) {
-        res.status(403).json({ error: "Permission denied: Cannot delete private events belonging to another family member." });
-        return;
+  try {
+    let removedEventTitle;
+    if (normTable === "events") {
+      const targetEvent = await getRowByIdDb("events", safeFamilyId, String(id));
+      if (targetEvent) {
+        removedEventTitle = targetEvent.title;
+        const isOwner = targetEvent.userId === user.id || targetEvent.createdByName === user.name;
+        const isAdmin = user.role === "Admin" || user.role === "Parent" || user.role === "Co-Admin";
+        if (targetEvent.isPersonal && !isOwner) {
+          res.status(403).json({ error: "Permission denied: Cannot delete private events belonging to another family member." });
+          return;
+        }
+        if (!isOwner && !isAdmin) {
+          res.status(403).json({ error: "Permission denied: Only the event creator or a household Admin can delete this event." });
+          return;
+        }
       }
-      if (!isOwner && !isAdmin) {
-        res.status(403).json({ error: "Permission denied: Only the event creator or a household Admin can delete this event." });
+    } else if (["reminders", "expenses", "documents"].includes(normTable)) {
+      const targetItem = await getRowByIdDb(table, safeFamilyId, String(id));
+      if (targetItem?.isPersonal && targetItem.userId !== user.id && targetItem.createdByName !== user.name) {
+        res.status(403).json({ error: "Permission denied: Cannot delete private items belonging to another family member." });
         return;
       }
     }
-  }
-  deletedItemIds.add(id);
-  if (targetArray) {
-    const idx = targetArray.findIndex((x) => x.id === id);
-    if (idx >= 0) {
-      const removedTitle = targetArray[idx]?.title;
-      targetArray.splice(idx, 1);
-      if (normTable === "events") syncLinkedEventReminders(household, id, "delete", void 0, removedTitle);
+    const deleted = await deleteTableRowDb(table, safeFamilyId, String(id));
+    if (!deleted) {
+      res.status(503).json({ error: "Database temporarily unavailable. The item was not deleted, please try again." });
+      return;
     }
+    if (normTable === "events") {
+      await syncLinkedEventRemindersDb(safeFamilyId, String(id), "delete", void 0, removedEventTitle);
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ success: true, id });
+  } catch (err) {
+    console.error("DELETE /api/family/item error:", err);
+    res.status(503).json({ error: err.message || "Database temporarily unavailable. The item was not deleted, please try again." });
   }
-  const savedDelete = await syncToCloudStore();
-  if (!savedDelete) {
-    res.status(503).json({ error: "Cloud storage is temporarily unavailable. The item was not deleted, please try again." });
-    return;
-  }
-  res.setHeader("Cache-Control", "no-store");
-  res.json({ success: true, id });
 });
 app.post("/api/family/sync", authenticateUser, async (req, res) => {
   const user = req.user;
-  const familyId = req.body?.familyId || user.familyId;
-  await syncFromCloudStore(true, false);
-  const household = findHousehold(familyId, req.body?.inviteCode || user.inviteCode);
-  const cleanMembers = dedupeServerMembers(household?.members || []);
-  const userEvents = (household.events || []).filter(
-    (e) => !e.isPersonal || e.userId === user.id || e.createdByName === user.name
-  );
-  res.setHeader("Cache-Control", "no-store");
-  res.json({
-    success: true,
-    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-    familyId: household.id,
-    familyName: household.name,
-    inviteCode: household.inviteCode,
-    members: cleanMembers,
-    familyMembers: cleanMembers,
-    groceries: household.groceries || [],
-    expenses: household.expenses || [],
-    reminders: household.reminders || [],
-    events: userEvents,
-    bills: household.bills || [],
-    documents: household.documents || [],
-    memories: household.memories || [],
-    medicines: household.medicines || [],
-    knowledgeList: household.knowledgeList || []
-  });
+  try {
+    const snapshot = await fetchHouseholdSnapshotDb(user.familyId, user);
+    const cleanMembers = dedupeServerMembers(snapshot.members || []);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      success: true,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      ...snapshot,
+      members: cleanMembers,
+      familyMembers: cleanMembers
+    });
+  } catch (err) {
+    console.error("POST /api/family/sync error:", err);
+    res.status(503).json({ error: err.message || "Could not load family data from Supabase." });
+  }
 });
 app.post("/api/ai/query", authenticateUser, async (req, res) => {
   const startTime = Date.now();
@@ -6770,10 +7196,17 @@ app.post("/api/ai/query", authenticateUser, async (req, res) => {
     const normalizeClientDocuments = (arr) => arr.map((d) => ({
       ...d,
       file_type: d.file_type || d.fileType,
+      fileType: d.fileType || d.file_type,
       file_size: d.file_size || d.fileSize,
+      fileSize: d.fileSize || d.file_size,
       uploader_name: d.uploader_name || d.uploaderName,
+      uploaderName: d.uploaderName || d.uploader_name,
       upload_date: d.upload_date || d.uploadDate,
-      summary_content: d.summary_content || d.summaryContent
+      uploadDate: d.uploadDate || d.upload_date,
+      expiry_date: d.expiry_date || d.expiryDate,
+      expiryDate: d.expiryDate || d.expiry_date,
+      summary_content: d.summary_content || d.summaryContent,
+      summaryContent: d.summaryContent || d.summary_content
     }));
     if (!isExplicitNonDemo && clientState && typeof clientState === "object") {
       if (Array.isArray(clientState.events) && clientState.events.length > 0) {
@@ -6817,17 +7250,17 @@ app.post("/api/ai/query", authenticateUser, async (req, res) => {
       documents,
       memories
     ] = await Promise.all([
-      fetchFamilyData("events", user.familyId, token, "order=date.asc,time.asc&limit=30"),
-      fetchFamilyData("reminders", user.familyId, token, "order=date_time.asc&limit=30"),
-      fetchFamilyData("groceries", user.familyId, token, "limit=50"),
-      fetchFamilyData("grocery_history", user.familyId, token, "order=purchased_at.desc&limit=15"),
-      fetchFamilyData("medicines", user.familyId, token, "limit=30"),
-      fetchFamilyData("medicine_logs", user.familyId, token, "order=timestamp.desc&limit=20"),
-      fetchFamilyData("expenses", user.familyId, token, "order=date.desc&limit=30"),
-      fetchFamilyData("bills", user.familyId, token, "order=due_date.asc&limit=20"),
-      fetchFamilyData("family_knowledge", user.familyId, token, "limit=40"),
-      fetchFamilyData("documents", user.familyId, token, "limit=40"),
-      fetchFamilyData("family_memories", user.familyId, token, "order=year.desc,date.desc&limit=30")
+      fetchFamilyData("events", user.familyId, token, "order=date.asc,time.asc&limit=30", user),
+      fetchFamilyData("reminders", user.familyId, token, "order=date_time.asc&limit=30", user),
+      fetchFamilyData("groceries", user.familyId, token, "limit=50", user),
+      fetchFamilyData("grocery_history", user.familyId, token, "order=purchased_at.desc&limit=15", user),
+      fetchFamilyData("medicines", user.familyId, token, "limit=30", user),
+      fetchFamilyData("medicine_logs", user.familyId, token, "order=timestamp.desc&limit=20", user),
+      fetchFamilyData("expenses", user.familyId, token, "order=date.desc&limit=30", user),
+      fetchFamilyData("bills", user.familyId, token, "order=due_date.asc&limit=20", user),
+      fetchFamilyData("family_knowledge", user.familyId, token, "limit=40", user),
+      fetchFamilyData("documents", user.familyId, token, "limit=40", user),
+      fetchFamilyData("family_memories", user.familyId, token, "order=year.desc,date.desc&limit=30", user)
     ]);
     const household = findHousehold(user.familyId, user.inviteCode);
     const mergeUniqueById = (primary = [], secondary = []) => {
@@ -7010,6 +7443,11 @@ ${familyContext}`;
     const cleanQ = (query || "").toLowerCase().trim();
     const activePending = getPendingAction(sessionKey);
     const isConflictResolutionAnswer = /^(?:yes\s+)?(?:please\s+)?(?:(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+the\s+date|\s+existing|\s+and\s+(?:change|chnage|chagne)|\s+to|\s+into)?.*|(?:add\s+(?:as\s+)?)?separate(?:\s+event)?|keep\s+both)$/i.test(cleanQ) || /\b(?:update|change|chnage)\b/i.test(cleanQ) && /\b(?:it|date|into|to)\b/i.test(cleanQ);
+    const scopedDbCallbacks = {
+      insertFamilyData: (t, p, tk) => insertFamilyData(t, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
+      updateFamilyData: (t, id, p, tk) => updateFamilyData(t, id, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
+      deleteFamilyData: (t, id, tk) => deleteFamilyData(t, id, tk, user.familyId)
+    };
     if ((isConflictResolutionAnswer || activePending && isAnsweringPendingAction(query || "", activePending)) && (!attachments || attachments.length === 0)) {
       const pendingResult = await processIntelligentAction(
         query || "",
@@ -7028,14 +7466,10 @@ ${familyContext}`;
           conversationHistory,
           attachments
         },
-        {
-          insertFamilyData,
-          updateFamilyData,
-          deleteFamilyData
-        }
+        scopedDbCallbacks
       );
       if (pendingResult.handled) {
-        const updatedHousehold = findHousehold(user.familyId, user.inviteCode);
+        const updatedHousehold = isSupabaseBackendReady() && isExplicitNonDemo ? await fetchHouseholdSnapshotDb(user.familyId, user) : findHousehold(user.familyId, user.inviteCode);
         const liveHouseholdEvents = (updatedHousehold?.events || []).filter(
           (e) => !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );
@@ -7085,14 +7519,10 @@ ${familyContext}`;
           conversationHistory,
           attachments
         },
-        {
-          insertFamilyData,
-          updateFamilyData,
-          deleteFamilyData
-        }
+        scopedDbCallbacks
       );
       if (cognitiveResult.handled) {
-        const updatedHousehold = findHousehold(user.familyId, user.inviteCode);
+        const updatedHousehold = isSupabaseBackendReady() && isExplicitNonDemo ? await fetchHouseholdSnapshotDb(user.familyId, user) : findHousehold(user.familyId, user.inviteCode);
         const liveHouseholdEvents = (updatedHousehold?.events || []).filter(
           (e) => !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );
@@ -8113,8 +8543,8 @@ if (!process.env.VERCEL) {
 }
 var server_default = app;
 export {
-  PRIMARY_HOUSEHOLD_ID,
-  PRIMARY_INVITE_CODE,
+  PRIMARY_HOUSEHOLD_ID2 as PRIMARY_HOUSEHOLD_ID,
+  PRIMARY_INVITE_CODE2 as PRIMARY_INVITE_CODE,
   server_default as default,
   findHousehold,
   generateSessionToken,
