@@ -692,7 +692,7 @@ const authenticateUser = async (req: Request, res: Response, next: NextFunction)
 
 // Helper: Query Supabase REST with the user's family-scoped token
 const fetchFamilyData = async (table: string, familyId: string, token: string, queryParams: string = ''): Promise<any[]> => {
-  if (!SUPABASE_URL || token === 'demo-token' || token === SUPABASE_ANON_KEY) return [];
+  if (!SUPABASE_URL || token === 'demo-token' || token === SUPABASE_ANON_KEY || token.startsWith('hb-sess-')) return [];
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(familyId)) return [];
   const safeFamilyId = familyId;
@@ -870,13 +870,30 @@ const updateFamilyData = async (table: string, id: string, payload: any, token: 
   await syncFromCloudStore(true, true);
   const cleanPayload = sanitizePayloadForPostgres(payload);
   const normTable = normalizeTableName(table);
-  const targetFamilyId = payload.family_id || payload.familyId || PRIMARY_HOUSEHOLD_ID;
-  const household = findHousehold(targetFamilyId);
-  if (household && (household as any)[normTable]) {
-    const arr = (household as any)[normTable] as any[];
-    const idx = arr.findIndex((x: any) => x.id === id);
-    if (idx >= 0) {
-      arr[idx] = { ...arr[idx], ...cleanPayload };
+  const targetFamilyId = payload.family_id || payload.familyId;
+  let updatedInHousehold = false;
+  if (targetFamilyId) {
+    const household = findHousehold(targetFamilyId);
+    if (household && (household as any)[normTable]) {
+      const arr = (household as any)[normTable] as any[];
+      const idx = arr.findIndex((x: any) => x.id === id);
+      if (idx >= 0) {
+        arr[idx] = { ...arr[idx], ...cleanPayload };
+        updatedInHousehold = true;
+      }
+    }
+  }
+  if (!updatedInHousehold) {
+    for (const h of serverHouseholdStore.values()) {
+      if ((h as any)[normTable]) {
+        const arr = (h as any)[normTable] as any[];
+        const idx = arr.findIndex((x: any) => x.id === id);
+        if (idx >= 0) {
+          arr[idx] = { ...arr[idx], ...cleanPayload };
+          updatedInHousehold = true;
+          break;
+        }
+      }
     }
   }
 
@@ -2079,7 +2096,8 @@ app.post('/api/ai/query', authenticateUser, async (req: Request, res: Response):
   const { query, conversationHistory = [], attachments = [], clientState } = req.body;
   const user = req.user!;
   const token = req.authToken!;
-  const isExplicitNonDemo = req.body?.isDemo === false;
+  const isUserDemo = Boolean(req.body?.isDemo) || user.familyId === 'demo-family-kumar' || user.inviteCode === 'HB-849201';
+  const isExplicitNonDemo = req.body?.isDemo === false || !isUserDemo;
 
   if (!query && (!attachments || attachments.length === 0)) {
     res.status(400).json({ error: 'Query or attachments are required.' });
@@ -2087,6 +2105,7 @@ app.post('/api/ai/query', authenticateUser, async (req: Request, res: Response):
   }
 
   try {
+    await syncFromCloudStore(true, false);
     const normalizeClientEvents = (arr: any[]) => arr.map((e: any) => ({
       ...e,
       members_involved: e.members_involved || e.membersInvolved || ['Family'],
@@ -2216,19 +2235,25 @@ app.post('/api/ai/query', authenticateUser, async (req: Request, res: Response):
     ]);
 
     const household = findHousehold(user.familyId, user.inviteCode);
-    const householdEvents = (household as any)?.events || [];
-    const mergedEvents = [...(householdEvents || [])];
-    (events || []).forEach((e: any) => {
-      if (!mergedEvents.some((me: any) => me.id === e.id)) {
-        mergedEvents.push(e);
+    const mergeUniqueById = (primary: any[] = [], secondary: any[] = []) => {
+      const seen = new Set<string>();
+      const out: any[] = [];
+      for (const item of [...primary, ...secondary]) {
+        if (!item) continue;
+        const key = item.id ? String(item.id) : JSON.stringify(item);
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(item);
+        }
       }
-    });
+      return out;
+    };
 
-    const isUserDemo = Boolean(req.body?.isDemo) || user.familyId === 'demo-family-kumar' || user.inviteCode === 'HB-849201';
-    const isExplicitNonDemo = req.body?.isDemo === false || !isUserDemo;
+    const householdEvents = normalizeClientEvents((household as any)?.events || []);
+    const mergedEvents = mergeUniqueById(householdEvents, events || []);
 
     const rawEvents = isExplicitNonDemo
-      ? (Array.isArray(clientState?.events) ? normalizeClientEvents(clientState.events) : mergedEvents)
+      ? mergedEvents
       : (mergedEvents.length > 0 ? mergedEvents : (isUserDemo ? sharedFallbackEvents : []));
 
     // Enforce privacy: never expose another member's private events to the AI chatbot
@@ -2236,28 +2261,28 @@ app.post('/api/ai/query', authenticateUser, async (req: Request, res: Response):
       !e.isPersonal || e.userId === user.id || e.createdByName === user.name
     );
     const effectiveGroceries = isExplicitNonDemo
-      ? (Array.isArray(clientState?.groceries) ? normalizeClientGroceries(clientState.groceries) : (groceries || []))
+      ? normalizeClientGroceries(mergeUniqueById((household as any)?.groceries || [], groceries || []))
       : ((groceries && groceries.length > 0) ? groceries : (isUserDemo ? sharedFallbackGroceries : []));
     const effectiveBills = isExplicitNonDemo
-      ? (Array.isArray(clientState?.bills) ? normalizeClientBills(clientState.bills) : (bills || []))
+      ? normalizeClientBills(mergeUniqueById((household as any)?.bills || [], bills || []))
       : ((bills && bills.length > 0) ? bills : (isUserDemo ? sharedFallbackBills : []));
     const effectiveDocuments = isExplicitNonDemo
-      ? (Array.isArray(clientState?.documents) ? normalizeClientDocuments(clientState.documents) : (documents || []))
+      ? normalizeClientDocuments(mergeUniqueById((household as any)?.documents || [], documents || []))
       : ((documents && documents.length > 0) ? documents : (isUserDemo ? sharedFallbackDocuments : []));
     const effectiveExpenses = isExplicitNonDemo
-      ? (Array.isArray(clientState?.expenses) ? normalizeClientExpenses(clientState.expenses) : (expenses || []))
+      ? normalizeClientExpenses(mergeUniqueById((household as any)?.expenses || [], expenses || []))
       : ((expenses && expenses.length > 0) ? expenses : (isUserDemo ? sharedFallbackExpenses : []));
     const effectiveReminders = isExplicitNonDemo
-      ? (Array.isArray(clientState?.reminders) ? normalizeClientReminders(clientState.reminders) : (reminders || []))
+      ? normalizeClientReminders(mergeUniqueById((household as any)?.reminders || [], reminders || []))
       : ((reminders && reminders.length > 0) ? reminders : (isUserDemo ? sharedFallbackReminders : []));
     const effectiveMedicines = isExplicitNonDemo
-      ? (Array.isArray(clientState?.medicines) ? normalizeClientMedicines(clientState.medicines) : (medicines || []))
+      ? normalizeClientMedicines(mergeUniqueById((household as any)?.medicines || [], medicines || []))
       : ((medicines && medicines.length > 0) ? medicines : (isUserDemo ? sharedFallbackMedicines : []));
     const effectiveMedicineLogs = isExplicitNonDemo
       ? (Array.isArray(clientState?.medicineLogs) ? normalizeClientMedicineLogs(clientState.medicineLogs) : (medicineLogs || []))
       : ((medicineLogs && medicineLogs.length > 0) ? medicineLogs : (isUserDemo ? sharedFallbackMedicineLogs : []));
     const effectiveKnowledge = isExplicitNonDemo
-      ? (Array.isArray(clientState?.knowledgeList) ? normalizeClientKnowledge(clientState.knowledgeList) : (knowledgeList || []))
+      ? normalizeClientKnowledge(mergeUniqueById((household as any)?.knowledgeList || [], knowledgeList || []))
       : ((knowledgeList && knowledgeList.length > 0) ? knowledgeList : (isUserDemo ? sharedFallbackKnowledge : []));
 
     // Track grounding sources consulted
@@ -2438,6 +2463,7 @@ ${familyContext}`;
           !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );
         const allActions = [...actionsExecuted, ...pendingResult.actionsExecuted];
+        res.setHeader('Cache-Control', 'no-store');
         res.json({
           reply: pendingResult.reply,
           text: pendingResult.text,
@@ -2446,15 +2472,15 @@ ${familyContext}`;
           actions: allActions,
           actionsExecuted: allActions,
           processingTimeMs: Date.now() - startTime,
-          allEvents: liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents,
-          allExpenses: updatedHousehold?.expenses || effectiveExpenses,
-          allGroceries: updatedHousehold?.groceries || effectiveGroceries,
-          allBills: updatedHousehold?.bills || effectiveBills,
-          allReminders: updatedHousehold?.reminders || effectiveReminders,
-          allMedicines: updatedHousehold?.medicines || effectiveMedicines,
+          allEvents: isExplicitNonDemo ? liveHouseholdEvents : (liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents),
+          allExpenses: isExplicitNonDemo ? (updatedHousehold?.expenses || []) : (updatedHousehold?.expenses || effectiveExpenses),
+          allGroceries: isExplicitNonDemo ? (updatedHousehold?.groceries || []) : (updatedHousehold?.groceries || effectiveGroceries),
+          allBills: isExplicitNonDemo ? (updatedHousehold?.bills || []) : (updatedHousehold?.bills || effectiveBills),
+          allReminders: isExplicitNonDemo ? (updatedHousehold?.reminders || []) : (updatedHousehold?.reminders || effectiveReminders),
+          allMedicines: isExplicitNonDemo ? (updatedHousehold?.medicines || []) : (updatedHousehold?.medicines || effectiveMedicines),
           allMedicineLogs: effectiveMedicineLogs,
-          allKnowledge: effectiveKnowledge,
-          allDocuments: updatedHousehold?.documents || effectiveDocuments
+          allKnowledge: isExplicitNonDemo ? (updatedHousehold?.knowledgeList || []) : effectiveKnowledge,
+          allDocuments: isExplicitNonDemo ? (updatedHousehold?.documents || []) : (updatedHousehold?.documents || effectiveDocuments)
         });
         return;
       }
@@ -2499,6 +2525,7 @@ ${familyContext}`;
           !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );
         const allActions = [...actionsExecuted, ...cognitiveResult.actionsExecuted];
+        res.setHeader('Cache-Control', 'no-store');
         res.json({
           reply: cognitiveResult.reply,
           text: cognitiveResult.text,
@@ -2507,15 +2534,15 @@ ${familyContext}`;
           actions: allActions,
           actionsExecuted: allActions,
           processingTimeMs: Date.now() - startTime,
-          allEvents: liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents,
-          allExpenses: updatedHousehold?.expenses || effectiveExpenses,
-          allGroceries: updatedHousehold?.groceries || effectiveGroceries,
-          allBills: updatedHousehold?.bills || effectiveBills,
-          allReminders: updatedHousehold?.reminders || effectiveReminders,
-          allMedicines: updatedHousehold?.medicines || effectiveMedicines,
+          allEvents: isExplicitNonDemo ? liveHouseholdEvents : (liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents),
+          allExpenses: isExplicitNonDemo ? (updatedHousehold?.expenses || []) : (updatedHousehold?.expenses || effectiveExpenses),
+          allGroceries: isExplicitNonDemo ? (updatedHousehold?.groceries || []) : (updatedHousehold?.groceries || effectiveGroceries),
+          allBills: isExplicitNonDemo ? (updatedHousehold?.bills || []) : (updatedHousehold?.bills || effectiveBills),
+          allReminders: isExplicitNonDemo ? (updatedHousehold?.reminders || []) : (updatedHousehold?.reminders || effectiveReminders),
+          allMedicines: isExplicitNonDemo ? (updatedHousehold?.medicines || []) : (updatedHousehold?.medicines || effectiveMedicines),
           allMedicineLogs: effectiveMedicineLogs,
-          allKnowledge: effectiveKnowledge,
-          allDocuments: updatedHousehold?.documents || effectiveDocuments
+          allKnowledge: isExplicitNonDemo ? (updatedHousehold?.knowledgeList || []) : effectiveKnowledge,
+          allDocuments: isExplicitNonDemo ? (updatedHousehold?.documents || []) : (updatedHousehold?.documents || effectiveDocuments)
         });
         return;
       }

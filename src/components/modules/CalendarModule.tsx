@@ -339,6 +339,11 @@ export const CalendarScreen: React.FC = () => {
                           👨‍👩‍👧‍👦 Family
                         </span>
                       )}
+                      {evt.reminderMinutesBefore && evt.reminderMinutesBefore > 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-300/60 dark:border-sky-700/60">
+                          🔔 {evt.reminderMinutesBefore >= 60 && evt.reminderMinutesBefore % 60 === 0 ? `${evt.reminderMinutesBefore / 60}h` : `${evt.reminderMinutesBefore}m`} before
+                        </span>
+                      )}
                     </div>
                     <span className="text-xs text-slate-400">{evt.recurring && evt.recurring !== 'None' ? `🔄 ${evt.recurring}` : ''}</span>
                   </div>

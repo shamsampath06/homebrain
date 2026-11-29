@@ -52,6 +52,9 @@ export interface ExtractedEntities {
   dosage?: string;
   recurring?: string;
   actionChoice?: 'update' | 'separate' | 'cancel' | 'confirm';
+  reminderOffsetMinutes?: number;
+  targetEventHint?: string;
+  isContextPronoun?: boolean;
 }
 
 export interface ClassifiedIntent {
@@ -124,7 +127,7 @@ export function clearPendingAction(sessionKey: string): void {
 
 export const BIRTHDAY_REGEX = /\b(?:birth\s*days?|b['’]?days?|birhtdays?|birtdays?|brithdays?|bithdays?|bdays?|dob|born)\b/i;
 
-export const CALENDAR_TOPIC_REGEX = /\b(?:birth\s*days?|b['’]?days?|birhtdays?|birtdays?|brithdays?|bithdays?|bdays?|dob|born|anniversary|anniversaries|meeting|meetings|doctor|appointment|appointments|checkup|checkups|housewarming|trip|trips|tour|outing|vacation|holiday|holidays|festival|pongal|diwali|christmas|new\s*year|ramzan|eid|onam|ugadi|holi|navaratri|puja|pooja|function|functions|marriage|wedding|reception|engagement|ceremony|party|dinner|lunch|breakfast|reunion|exam|exams|interview|calendar|schedule|schedules|scheduled|events?|free\s+this|everyone\s+free|who\s+created|who\s+added|events\s+did\s+.*?\s+add|suitable\s+time|meeting\s+time|doing\s+tomorrow|doing\s+today|doing\s+on)\b/i;
+export const CALENDAR_TOPIC_REGEX = /\b(?:birth\s*days?|b['’]?days?|birhtdays?|birtdays?|brithdays?|bithdays?|bdays?|dob|born|anniversary|anniversaries|meeting|meetings|doctor|appointment|appointments|checkup|checkups|housewarming|trip|trips|tour|outing|vacation|holiday|holidays|festival|pongal|diwali|christmas|new\s*year|ramzan|eid|onam|ugadi|holi|navaratri|puja|pooja|function|functions|marriage|wedding|reception|engagement|ceremony|party|dinner|lunch|breakfast|reunion|exam|exams|interview|calendar|schedule|schedules|scheduled|events?|free\s+this|free\s+tomorrow|free\s+today|free\s+on|free\s+at|am\s+i\s+free|are\s+we\s+(?:all\s+)?free|is\s+\w+\s+free|everyone\s+free|who\s+created|who\s+added|events\s+did\s+.*?\s+add|suitable\s+time|meeting\s+time|doing\s+tomorrow|doing\s+today|doing\s+on)\b/i;
 
 export const COMMON_GROCERY_ITEMS_REGEX = /\b(?:milk|curd|yogurt|butter|paneer|cheese|ghee|bread|eggs?|rice|basmati|wheat|atta|flour|dal|toor\s*dal|moong\s*dal|chana\s*dal|urad\s*dal|sugar|salt|jaggery|oil|cooking\s*oil|sunflower\s*oil|olive\s*oil|mustard\s*oil|coconut\s*oil|tea|coffee|biscuits?|cookies?|snacks?|noodles?|pasta|oats|cornflakes|tomato(?:es)?|onions?|potato(?:es)?|garlic|ginger|chillies|chilli|coriander|mint|curry\s*leaves|carrots?|beans|peas|spinach|cabbage|cauliflower|brinjal|okra|ladies\s*finger|cucumber|lemons?|apples?|bananas?|oranges?|mangoes?|grapes|pomegranate|papaya|watermelon|chicken|mutton|fish|prawns|meat|soap|shampoo|toothpaste|detergent|dishwash(?:ing)?|cleaner|handwash|sanitizer|tissues?|toilet\s*paper|water\s*can|vegetables?|veggies|fruits?|spices?|turmeric|chilli\s*powder|garam\s*masala|pepper|cumin|mustard|almonds?|cashews?|raisins?|walnuts?|dates|honey|jam|ketchup|sauce|vinegar|mayonnaise|arisi|paruppu)\b/i;
 
@@ -392,7 +395,7 @@ export function extractCalendarEventDetails(rawQuery: string, entities: Extracte
     extractedTitle = asMatch[1].trim();
   } else {
     let working = clean
-      .replace(/^(?:please\s+)?(?:schedule|add|plan|create|set|book|update|change|move|reschedule)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+)?/i, '')
+      .replace(/^(?:please\s+)?(?:schedule|add|plan|create|set|book|update|change|move|reschedule|cancel|delete|remove)\s+(?:a\s+|an\s+|the\s+|my\s+|our\s+)?(?:new\s+)?/i, '')
       .replace(/^event\s+/i, '')
       .replace(/(?:location|venue|at\s+venue)\s*[:=]\s*[^,;]+/gi, ' ')
       .replace(/(?:description|desc|details|notes?)\s*[:=]\s*[^,;]+/gi, ' ')
@@ -402,11 +405,14 @@ export function extractCalendarEventDetails(rawQuery: string, entities: Extracte
       .replace(/\b(?:date\s+)?(?:on|in|for|to)?\s*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?\b/gi, ' ')
       .replace(/\b(?:date\s+)?(?:on|in|for|to)?\s*\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s*,?\s*\d{4})?\b/gi, ' ')
       .replace(/\b(?:on|in|for|to)?\s*(?:tomorrow|today|tonight|next\s+\w+|this\s+\w+|sunday|monday|tuesday|wednesday|thursday|friday|saturday|naalaiku)\b/gi, ' ')
-      .replace(/\b(?:at|by|from)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\b/gi, ' ')
+      .replace(/\b(?:at|by|from|to)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, ' ')
+      .replace(/\b(?:at|by|from)\s+\d{1,2}:\d{2}\b/gi, ' ')
       .replace(/\b(?:in|to|on)\s+(?:my\s+|our\s+|the\s+)?(?:family\s+)?(?:calendar|schedule|events?)\b/gi, ' ')
       .replace(/\b(?:add\s+pannu|add\s+pannunga|podu)\b/gi, ' ')
       .replace(/\bdate\b$/i, '')
       .replace(/^\bdate\b/i, '')
+      .replace(/[.,!?;:]+$/g, '')
+      .replace(/^[.,!?;:]+/g, '')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -442,6 +448,76 @@ export function getKolkataDateString(offsetDays: number = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+export function formatTime12Hour(time24: string): string {
+  const m = String(time24 || '10:00').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return time24;
+  let h = parseInt(m[1], 10);
+  const mins = m[2];
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${mins} ${ampm}`;
+}
+
+export function subtractMinutesFromDateTime(
+  dateStr: string,
+  timeStr: string,
+  offsetMinutes: number
+): { date: string; time: string; displayTime: string } {
+  const [y, mo, d] = (dateStr || getKolkataDateString(0)).split('-').map(Number);
+  const [hh, mm] = (timeStr || '10:00').split(':').map(Number);
+  const dt = new Date(Date.UTC(y || 2026, (mo || 1) - 1, d || 1, isNaN(hh) ? 10 : hh, isNaN(mm) ? 0 : mm, 0));
+  dt.setUTCMinutes(dt.getUTCMinutes() - offsetMinutes);
+  const outDate = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+  const outTime = `${String(dt.getUTCHours()).padStart(2, '0')}:${String(dt.getUTCMinutes()).padStart(2, '0')}`;
+  return { date: outDate, time: outTime, displayTime: formatTime12Hour(outTime) };
+}
+
+export function resolveEventFromConversationContext(conversationHistory: any[], events: any[]): any | null {
+  if (!Array.isArray(events) || events.length === 0) return null;
+  const recentMsgs = Array.isArray(conversationHistory) ? [...conversationHistory].reverse().slice(0, 6) : [];
+
+  for (const msg of recentMsgs) {
+    const txt = String(msg?.text || '');
+    if (!txt) continue;
+
+    // 1. Match quoted/bolded titles from assistant confirmations like: Scheduled **"Meeting"** or **Doctor Appointment**
+    const titlePatterns = [
+      /Scheduled\s+\*\*"([^"]+)"\*\*/i,
+      /\*\*"([^"]+)"\*\*/,
+      /(?:Updated|Rescheduled|Deleted|Added|Reminder.*?for)\s*:?\s*\*\*([^*]+)\*\*/i,
+      /•\s*\*\*\d{4}-\d{2}-\d{2}\s+at\s+[\d:]+\*\*:\s*([^(]+?)(?:\s*\(|$)/i,
+      /\*\*([A-Za-z][A-Za-z0-9\s'&-]{1,45})\*\*/
+    ];
+    for (const pat of titlePatterns) {
+      const m = txt.match(pat);
+      if (m && m[1]) {
+        const candidate = m[1].replace(/["*]/g, '').trim().toLowerCase();
+        if (candidate && !['added to family calendar', 'event updated', 'meeting updated', 'appointment updated', 'reminder added', 'notice'].includes(candidate)) {
+          const found = events.find((e: any) => {
+            const t = (e.title || '').replace(/\[DEMO\]\s*/g, '').trim().toLowerCase();
+            return t === candidate || t.includes(candidate) || candidate.includes(t);
+          });
+          if (found) return found;
+        }
+      }
+    }
+
+    // 2. Match any existing event title mentioned in the previous user/assistant turn
+    const lowerTxt = txt.toLowerCase();
+    const byTitleMention = events.find((e: any) => {
+      const t = (e.title || '').replace(/\[DEMO\]\s*/g, '').trim().toLowerCase();
+      return t.length >= 3 && lowerTxt.includes(t);
+    });
+    if (byTitleMention) return byTitleMention;
+  }
+
+  // 3. Fallback: most recently created event in the household
+  const sortedByCreated = [...events].sort((a, b) =>
+    String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+  );
+  return sortedByCreated[0] || events[0] || null;
 }
 
 export function parseDateAndRelativeTime(raw: string): { date?: string; time?: string; formattedDisplay?: string } {
@@ -653,10 +729,36 @@ export function classifyIntentAndExtractEntities(rawQuery: string): ClassifiedIn
   }
 
   // ==========================================================
-  // 1. MULTI-TURN CONFIRMATIONS & RESOLUTION CHOICES
+  // 1. MULTI-TURN CONFIRMATIONS, CONTEXT PRONOUNS & RESOLUTION CHOICES
   // ==========================================================
-  if (/^(?:yes\s+)?(?:please\s+)?(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+existing|\s+and\s+(?:change|chnage|chagne)|\s+into|\s+to)?(?:\s+.*)?$/i.test(clean) &&
-    (clean.includes('it') || clean.includes('into') || clean.includes('date') || clean.includes('existing') || clean.includes('change') || clean.includes('chnage'))) {
+  // Context-dependent follow-ups like "Change it to 6 PM", "Move it to Friday", "Reschedule it to 11 AM"
+  if (/^(?:please\s+)?(?:change|move|reschedule|shift|postpone|update|set)\s+(?:it|that|that\s+event|the\s+event|this\s+event)\s+(?:to|for|at|on)\s+.+$/i.test(clean)) {
+    return {
+      operation: 'UPDATE',
+      module: 'calendar',
+      intentName: 'update_calendar_event',
+      entities: { ...entities, ...dateInfo, isContextPronoun: true },
+      confidence: 0.99,
+      rawQuery,
+      normalizedQuery: clean
+    };
+  }
+
+  // Context-dependent follow-ups like "Cancel it", "Delete it", "Remove that event"
+  if (/^(?:please\s+)?(?:cancel|delete|remove)\s+(?:it|that|that\s+event|the\s+event|this\s+event)$/i.test(clean)) {
+    return {
+      operation: 'DELETE',
+      module: 'calendar',
+      intentName: 'delete_calendar_event',
+      entities: { ...entities, ...dateInfo, isContextPronoun: true },
+      confidence: 0.99,
+      rawQuery,
+      normalizedQuery: clean
+    };
+  }
+
+  // Only treat SHORT conflict-resolution replies (not full commands naming an event like "change my doctor appointment to 11 am")
+  if (/^(?:yes\s+)?(?:please\s+)?(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+the\s+date|\s+existing|\s+existing\s+event|\s+and\s+(?:change|chnage|chagne)(?:\s+date)?)?$/i.test(clean)) {
     return {
       operation: 'UPDATE',
       module: 'calendar',
@@ -1134,13 +1236,27 @@ export function classifyIntentAndExtractEntities(rawQuery: string): ClassifiedIn
       operation = 'CREATE';
       intentName = isTaskWord ? 'add_task' : 'create_reminder';
 
+      // Detect offset-based event reminders: "Set a reminder 5 minutes before an event", "Remind me 15 mins before doctor appointment"
+      const beforeMatch = clean.match(/\b(\d+|one|two|five|ten|fifteen|thirty)\s*(min(?:ute)?s?|hr?s?|hours?|days?)\s+before\s+(?:(?:the|an?|my|our)\s+)?(.+)$/i);
+      if (beforeMatch) {
+        const wordNums: Record<string, number> = { one: 1, two: 2, five: 5, ten: 10, fifteen: 15, thirty: 30 };
+        const rawNum = beforeMatch[1].toLowerCase();
+        const numVal = wordNums[rawNum] ?? parseInt(rawNum, 10);
+        const unit = beforeMatch[2].toLowerCase();
+        if (!isNaN(numVal) && numVal > 0) {
+          entities.reminderOffsetMinutes = unit.startsWith('day') ? numVal * 1440 : unit.startsWith('h') ? numVal * 60 : numVal;
+          entities.targetEventHint = beforeMatch[3].replace(/[.,!?;:]+$/g, '').trim();
+        }
+      }
+
       // Extract clean reminder/task title
       let title = qTrim
-        .replace(/^(?:please\s+)?(?:remind\s+me\s+(?:tomorrow\s+|tonight\s+|every\s+\w+\s+|\d+\s+days?\s+before\s+the\s+event\s+)?(?:to\s+|about\s+|for\s+)?)/i, '')
-        .replace(/^(?:please\s+)?(?:add|create|set)\s+(?:a\s+|an\s+)?(?:high\s+priority\s+)?(?:reminder|task|alarm)\s*(?:one\s+day\s+before\s+)?(?:to\s+|for\s+|about\s+)?/i, '')
+        .replace(/^(?:please\s+)?(?:remind\s+me\s+(?:tomorrow\s+|tonight\s+|every\s+\w+\s+|\d+\s+(?:min(?:ute)?s?|hours?|days?)\s+before\s+(?:the\s+|an?\s+)?event\s+)?(?:to\s+|about\s+|for\s+)?)/i, '')
+        .replace(/^(?:please\s+)?(?:add|create|set)\s+(?:a\s+|an\s+)?(?:high\s+priority\s+)?(?:reminder|task|alarm)\s*(?:(?:one|\d+)\s+(?:min(?:ute)?s?|hours?|days?)\s+before\s+)?(?:to\s+|for\s+|about\s+)?/i, '')
         .replace(/^(?:tell|ask|assign)\s+[a-zA-Z]+\s+to\s+/i, '')
         .replace(/\s*(?:ku\s+reminder\s+podu|reminder\s+podu|reminder\s+set\s+pannunga)$/i, '')
         .replace(/\s+(?:tomorrow|tonight|today)\s+to\s+/i, ' ')
+        .replace(/[.,!?;:]+$/g, '')
         .trim();
 
       if (/set\s+an\s+alarm\s+for\s+(.+)/i.test(clean)) {
@@ -1230,7 +1346,7 @@ export function classifyIntentAndExtractEntities(rawQuery: string): ClassifiedIn
     (CALENDAR_TOPIC_REGEX.test(clean) && !/\b(?:grocery|groceries|bread|milk|bill|eb|expense)\b/i.test(clean)) ||
     isDateBasedCalendarCommand ||
     /\b(?:what\s+(?:is|are)\s+.*?\s+doing|doing\s+tomorrow|doing\s+today|doing\s+on)\b/i.test(clean) ||
-    /\b(?:is\s+everyone\s+free|are\s+we\s+all\s+free|who\s+is\s+free)\b/i.test(clean) ||
+    /\b(?:is\s+everyone\s+free|are\s+we\s+(?:all\s+)?free|who\s+is\s+free|am\s+i\s+free|is\s+\w+\s+free|free\s+tomorrow|free\s+today|free\s+at\s+\d|do\s+i\s+have\s+anything)\b/i.test(clean) ||
     /\b(?:suitable\s+time|find\s+a\s+time|recommend\s+a\s+time)\b/i.test(clean) ||
     /\b(?:who\s+created|who\s+added|events\s+did\s+.*?\s+add)\b/i.test(clean) ||
     /\b(?:when\s+is\s+.*?\s+exam)\b/i.test(clean) ||
@@ -1593,6 +1709,35 @@ export async function processIntelligentAction(
           data: { person: 'Father' },
           createdAt: Date.now()
         };
+      } else if (
+        /are\s+you\s+sure\s+you\s+want\s+to\s+delete\s+\*\*([^*]+)\*\*/i.test(lastAssistantMsg.text)
+      ) {
+        const delTitleMatch = lastAssistantMsg.text.match(/are\s+you\s+sure\s+you\s+want\s+to\s+delete\s+\*\*([^*]+)\*\*/i);
+        const delDateMatch = lastAssistantMsg.text.match(/\((\d{4}-\d{2}-\d{2})\)/);
+        const delTitle = delTitleMatch ? delTitleMatch[1].trim() : '';
+        const delDate = delDateMatch ? delDateMatch[1] : '';
+        const matchedEv = events.find((e: any) => {
+          const t = (e.title || '').replace(/\[DEMO\]\s*/g, '').trim().toLowerCase();
+          const titleOk = delTitle && (t === delTitle.toLowerCase() || t.includes(delTitle.toLowerCase()));
+          const dateOk = !delDate || e.date === delDate;
+          return titleOk && dateOk;
+        }) || events.find((e: any) => delTitle && (e.title || '').toLowerCase().includes(delTitle.toLowerCase()));
+
+        if (matchedEv) {
+          pendingAction = {
+            id: 'recovered_delete_from_history',
+            sessionKey,
+            type: 'calendar_delete_confirm',
+            data: {
+              eventId: matchedEv.id,
+              title: (matchedEv.title || delTitle).replace(/\[DEMO\]\s*/g, ''),
+              date: matchedEv.date || delDate,
+              time: matchedEv.time || '10:00',
+              category: matchedEv.category || 'General'
+            },
+            createdAt: Date.now()
+          };
+        }
       }
     }
   }
@@ -2278,6 +2423,61 @@ export async function processIntelligentAction(
       const requestedDate = entities.date;
       const requestedTime = entities.time;
 
+      // Multi-turn context resolution: "Change it to 6 PM", "Move it to Friday", "Reschedule that to 11 AM"
+      if (entities.isContextPronoun) {
+        const contextEv = resolveEventFromConversationContext(conversationHistory, events);
+        if (!contextEv) {
+          const reply = `I couldn't find a recent calendar event to update. Please tell me the event name (for example, "Change my doctor appointment to 11 AM").`;
+          return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
+        }
+        if (!requestedDate && !requestedTime) {
+          const reply = `What new date or time should I reschedule **"${(contextEv.title || 'Event').replace(/\[DEMO\]\s*/g, '')}"** to?`;
+          return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
+        }
+        const cleanTitle = (contextEv.title || 'Event').replace(/\[DEMO\]\s*/g, '');
+        const nowIso = new Date().toISOString();
+        const patch: Record<string, any> = {
+          family_id: user.familyId,
+          lastModifiedByName: user.name,
+          lastModifiedByRole: user.role,
+          lastModifiedAt: nowIso
+        };
+        if (requestedDate) {
+          contextEv.date = requestedDate;
+          patch.date = requestedDate;
+        }
+        if (requestedTime) {
+          contextEv.time = requestedTime;
+          patch.time = requestedTime;
+        }
+        contextEv.lastModifiedByName = user.name;
+        contextEv.lastModifiedByRole = user.role;
+        contextEv.lastModifiedAt = nowIso;
+        contextEv.history = contextEv.history || [];
+        contextEv.history.push({
+          action: 'rescheduled',
+          byName: user.name,
+          byRole: user.role,
+          timestamp: nowIso,
+          details: `Rescheduled to ${contextEv.date} at ${contextEv.time || '10:00'} via HomeBrain AI`
+        });
+        patch.history = contextEv.history;
+
+        if (contextEv.id) {
+          await dbMethods.updateFamilyData('events', contextEv.id, patch, token);
+        }
+        actionsExecuted.push({
+          type: 'add_event',
+          title: cleanTitle,
+          detail: `Updated to ${contextEv.date} at ${contextEv.time || '10:00'}`,
+          status: 'success'
+        });
+        const formatted = formatDateHuman(contextEv.date);
+        const displayTime = formatTime12Hour(contextEv.time || '10:00');
+        const reply = `✅ **Event Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${contextEv.date}) at **${displayTime}** (${contextEv.time || '10:00'}) and synced across your family accounts.`;
+        return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
+      }
+
       if (isBirthday || (person && /birthday|bday/i.test(clean))) {
         const targetPerson = person || 'Father';
         const existingBday = events.find((e: any) => isEventForCelebrant(e, targetPerson, 'birthday')) ||
@@ -2368,7 +2568,7 @@ export async function processIntelligentAction(
           patch.history = meetingEv.history;
 
           if (meetingEv.id) {
-            await dbMethods.updateFamilyData('events', meetingEv.id, patch, token);
+            await dbMethods.updateFamilyData('events', meetingEv.id, { ...patch, family_id: user.familyId }, token);
           }
           actionsExecuted.push({
             type: 'add_event',
@@ -2512,7 +2712,7 @@ export async function processIntelligentAction(
           patch.history = apptEv.history;
 
           if (apptEv.id) {
-            await dbMethods.updateFamilyData('events', apptEv.id, patch, token);
+            await dbMethods.updateFamilyData('events', apptEv.id, { ...patch, family_id: user.familyId }, token);
           }
           actionsExecuted.push({
             type: 'add_event',
@@ -2521,7 +2721,8 @@ export async function processIntelligentAction(
             status: 'success'
           });
           const formatted = formatDateHuman(apptEv.date);
-          const reply = `🩺 **Appointment Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${apptEv.date}) at **${apptEv.time || '10:00'}**${apptEv.location ? ` at **${apptEv.location}**` : ''}.`;
+          const displayTime = formatTime12Hour(apptEv.time || '10:00');
+          const reply = `🩺 **Appointment Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${apptEv.date}) at **${displayTime}** (${apptEv.time || '10:00'})${apptEv.location ? ` at **${apptEv.location}**` : ''} and synced across your family accounts.`;
           return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
         }
       }
@@ -2536,6 +2737,7 @@ export async function processIntelligentAction(
         const cleanTitle = (matchedEvent.title || targetTitle).replace(/\[DEMO\]\s*/g, '');
         const nowIso = new Date().toISOString();
         const patch: Record<string, any> = {
+          family_id: user.familyId,
           lastModifiedByName: user.name,
           lastModifiedByRole: user.role,
           lastModifiedAt: nowIso
@@ -2571,9 +2773,13 @@ export async function processIntelligentAction(
           status: 'success'
         });
         const formatted = formatDateHuman(matchedEvent.date);
-        const reply = `✅ **Event Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${matchedEvent.date}) at **${matchedEvent.time || '10:00'}**.`;
+        const displayTime = formatTime12Hour(matchedEvent.time || '10:00');
+        const reply = `✅ **Event Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${matchedEvent.date}) at **${displayTime}** (${matchedEvent.time || '10:00'}) and synced across your family accounts.`;
         return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
       }
+
+      const reply = `I couldn't find **"${targetTitle}"** in your Family Calendar to update. Would you like me to schedule it as a new event instead?`;
+      return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
     }
 
     if (operation === 'DELETE') {
@@ -2581,21 +2787,24 @@ export async function processIntelligentAction(
       const requestedDate = entities.date;
       const { title: targetTitle } = extractCalendarEventDetails(rawQuery, entities);
 
-      const matched = events.find((e: any) => {
-        if (person && isEventForCelebrant(e, person, entities.eventType)) return true;
-        if (/dinner/i.test(clean) && /dinner|meal/i.test(e.title || '')) return true;
-        if (/birthday\s+reminder/i.test(clean) && (/reminder/i.test(e.title || '') || /birthday/i.test(e.title || ''))) return true;
-        if (/appointment/i.test(clean) && (/appointment|doctor|dentist/i.test(e.title || '') || e.category === 'Appointment')) {
-          if (requestedDate && e.date === requestedDate) return true;
-          if (!requestedDate) return true;
-        }
-        if (requestedDate && e.date === requestedDate) return true;
-        const t = (e.title || '').replace(/\[DEMO\]\s*/g, '').toLowerCase();
-        if (targetTitle && targetTitle !== 'Family Event' && (t.includes(targetTitle.toLowerCase()) || targetTitle.toLowerCase().includes(t))) {
-          return true;
-        }
-        return false;
-      });
+      const matched = entities.isContextPronoun
+        ? resolveEventFromConversationContext(conversationHistory, events)
+        : events.find((e: any) => {
+            if (person && isEventForCelebrant(e, person, entities.eventType)) return true;
+            if (/dinner/i.test(clean) && /dinner|meal/i.test(e.title || '')) return true;
+            if (/meeting/i.test(clean) && /meeting/i.test(e.title || '')) return true;
+            if (/birthday\s+reminder/i.test(clean) && (/reminder/i.test(e.title || '') || /birthday/i.test(e.title || ''))) return true;
+            if (/appointment|doctor|dentist/i.test(clean) && (/appointment|doctor|dentist|clinic|checkup/i.test(e.title || '') || (e.category || '').toLowerCase() === 'appointment')) {
+              if (requestedDate && e.date === requestedDate) return true;
+              if (!requestedDate) return true;
+            }
+            if (requestedDate && e.date === requestedDate) return true;
+            const t = (e.title || '').replace(/\[DEMO\]\s*/g, '').toLowerCase();
+            if (targetTitle && targetTitle !== 'Family Event' && (t.includes(targetTitle.toLowerCase()) || targetTitle.toLowerCase().includes(t))) {
+              return true;
+            }
+            return false;
+          });
 
       if (matched) {
         // Enforce RBAC & Privacy
@@ -2611,6 +2820,23 @@ export async function processIntelligentAction(
         }
 
         const cleanTitle = (matched.title || '').replace(/\[DEMO\]\s*/g, '');
+        const isPreConfirmed = /^(?:yes[\s,]+|confirm\s+)/i.test(clean);
+        if (isPreConfirmed) {
+          if (matched.id) {
+            await dbMethods.deleteFamilyData('events', matched.id, token);
+          }
+          const idx = events.findIndex((e: any) => e.id === matched.id);
+          if (idx >= 0) events.splice(idx, 1);
+          actionsExecuted.push({
+            type: 'add_event',
+            title: cleanTitle,
+            detail: `Deleted event scheduled on ${matched.date}`,
+            status: 'success'
+          });
+          const reply = `🗑️ **Event Deleted**: **${cleanTitle}** scheduled on ${matched.date} has been permanently removed from your Family Calendar and synced across all accounts.`;
+          return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
+        }
+
         setPendingAction(sessionKey, {
           sessionKey,
           type: 'calendar_delete_confirm',
@@ -2691,8 +2917,8 @@ export async function processIntelligentAction(
         }
       }
 
-      // 3. Availability check: Is everyone free this Sunday / on date?
-      if (/\b(?:is\s+everyone\s+free|are\s+we\s+all\s+free|who\s+is\s+free|free\s+this|free\s+on)\b/i.test(clean)) {
+      // 3. Smart Availability check: "Am I free tomorrow at 5 PM?", "Is everyone free this Sunday?", "Is Dad free tomorrow?"
+      if (/\b(?:am\s+i\s+free|are\s+we\s+(?:all\s+)?free|is\s+everyone\s+free|who\s+is\s+free|is\s+\w+\s+free|free\s+this|free\s+tomorrow|free\s+today|free\s+on|free\s+at|do\s+i\s+have\s+anything)\b/i.test(clean)) {
         let targetDate = entities.date;
         if (!targetDate) {
           if (clean.includes('sunday')) {
@@ -2710,20 +2936,60 @@ export async function processIntelligentAction(
           }
         }
 
-        const dateEvents = events.filter((e: any) => e.date === targetDate);
+        const isSelfCheck = /\b(?:am\s+i\s+free|do\s+i\s+have\s+anything)\b/i.test(clean);
+        const targetPerson = isSelfCheck ? user.name : entities.person;
+        const requestedTime = entities.time;
         const formatted = formatDateHuman(targetDate);
 
+        const dateEvents = events.filter((e: any) => {
+          if (e.date !== targetDate) return false;
+          if (targetPerson && !/\b(?:everyone|we\s+all|family)\b/i.test(clean)) {
+            return isEventInvolvingPerson(e, targetPerson) || e.userId === user.id;
+          }
+          return true;
+        });
+
+        const toMinutes = (t?: string) => {
+          const [h, m] = String(t || '10:00').split(':').map(Number);
+          return (isNaN(h) ? 10 : h) * 60 + (isNaN(m) ? 0 : m);
+        };
+
+        if (requestedTime) {
+          const reqMins = toMinutes(requestedTime);
+          const displayReqTime = formatTime12Hour(requestedTime);
+          const conflictingEvents = dateEvents.filter((e: any) => Math.abs(toMinutes(e.time) - reqMins) < 60);
+          const subject = isSelfCheck ? 'you are' : targetPerson ? `${targetPerson} is` : 'everyone is';
+
+          if (conflictingEvents.length === 0) {
+            const otherDaySummary = dateEvents.length > 0
+              ? `\n\n📌 **Other events on ${formatted}**:\n` + dateEvents.map((e: any) => `• **${(e.title || '').replace(/\[DEMO\]\s*/g, '')}** at ${formatTime12Hour(e.time || '10:00')} (${e.time || '10:00'})`).join('\n')
+              : '\n\nNo other events are scheduled on this day.';
+            const reply = `✅ **Yes, ${subject} free on ${formatted} (${targetDate}) at ${displayReqTime} (${requestedTime})!**${otherDaySummary}\n\nWould you like me to schedule an event at ${displayReqTime}?`;
+            return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
+          } else {
+            const conflictList = conflictingEvents.map((e: any) =>
+              `• **${(e.title || '').replace(/\[DEMO\]\s*/g, '')}** at **${formatTime12Hour(e.time || '10:00')}** (${e.time || '10:00'})`
+            ).join('\n');
+            const candidateSlots = ['09:00', '11:00', '14:00', '16:00', '18:00', '19:30'].filter(slot =>
+              !dateEvents.some((e: any) => Math.abs(toMinutes(e.time) - toMinutes(slot)) < 60)
+            ).slice(0, 3).map(s => formatTime12Hour(s));
+            const reply = `⚠️ **No, ${isSelfCheck ? 'you have' : `${targetPerson || 'the family'} has`} a conflict on ${formatted} (${targetDate}) around ${displayReqTime} (${requestedTime})**:\n\n${conflictList}${candidateSlots.length > 0 ? `\n\n💡 **Suggested Open Slots on ${formatted}**: ${candidateSlots.join(', ')}` : ''}`;
+            return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
+          }
+        }
+
         if (dateEvents.length === 0) {
-          const reply = `🎉 **Everyone is completely free on ${formatted} (${targetDate})!**\n\nThere are no events, appointments, or conflicts scheduled for any family member on this day.`;
+          const subject = isSelfCheck ? 'You are' : targetPerson ? `${targetPerson} is` : 'Everyone is';
+          const reply = `🎉 **${subject} completely free on ${formatted} (${targetDate})!**\n\nThere are no events, appointments, or conflicts scheduled on this day.`;
           return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
         } else {
           const busySummary = dateEvents.map((e: any) => {
             const cleanT = (e.title || '').replace(/\[DEMO\]\s*/g, '');
             const mems = (Array.isArray(e.members_involved || e.membersInvolved) ? (e.members_involved || e.membersInvolved) : ['Family']).join(', ');
-            return `• **${cleanT}** at ${e.time || '10:00'} (${e.category || 'General'}) - Busy: ${mems}`;
+            return `• **${cleanT}** at ${formatTime12Hour(e.time || '10:00')} (${e.time || '10:00'}) (${e.category || 'General'}) - Busy: ${mems}`;
           }).join('\n');
 
-          const reply = `📅 **Family Availability for ${formatted} (${targetDate})**:\n\nNot everyone is free all day. Here are the scheduled events:\n\n${busySummary}\n\n💡 **Free Time**: The family has open availability outside of these scheduled event windows.`;
+          const reply = `📅 **Availability for ${formatted} (${targetDate})**:\n\nHere are the scheduled events:\n\n${busySummary}\n\n💡 **Free Time**: You have open availability outside of these scheduled windows.`;
           return { reply, text: reply, actionsExecuted, sources: ['Family Calendar'], handled: true };
         }
       }
@@ -3756,6 +4022,102 @@ export async function processIntelligentAction(
   // ==========================================================
   if (module === 'reminders' || module === 'tasks') {
     if (operation === 'CREATE' || operation === 'REMIND') {
+      // Event-linked offset reminder: "Set a reminder 5 minutes before an event", "Remind me 10 minutes before my doctor appointment"
+      if (entities.reminderOffsetMinutes && entities.reminderOffsetMinutes > 0) {
+        const offsetMins = entities.reminderOffsetMinutes;
+        const hint = (entities.targetEventHint || '').toLowerCase().trim();
+        const isGenericHint = !hint || /^(?:an?\s+event|the\s+event|event|it|that|that\s+event|next\s+event|upcoming\s+event)$/i.test(hint);
+        const todayStr = getKolkataDateString(0);
+
+        let targetEv: any = null;
+        if (!isGenericHint) {
+          targetEv = events.find((e: any) => {
+            const t = (e.title || '').replace(/\[DEMO\]\s*/g, '').toLowerCase();
+            return t.includes(hint) || hint.includes(t) || (hint.includes('appointment') && (e.category || '').toLowerCase() === 'appointment');
+          });
+        }
+        if (!targetEv) {
+          targetEv = resolveEventFromConversationContext(conversationHistory, events);
+        }
+        if (!targetEv && events.length > 0) {
+          const upcoming = [...events]
+            .filter((e: any) => e.date >= todayStr)
+            .sort((a: any, b: any) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
+          targetEv = upcoming[0] || events[0];
+        }
+
+        if (!targetEv) {
+          const reply = `I couldn't find any scheduled event in your Family Calendar to attach a **${offsetMins}-minute** reminder to yet. Please schedule an event first (for example, *"Schedule a doctor appointment tomorrow at 10 AM"*), and I'll set the reminder right away!`;
+          return { reply, text: reply, actionsExecuted, sources: ['Family Calendar', 'Important Reminders'], handled: true };
+        }
+
+        const evTitle = (targetEv.title || 'Calendar Event').replace(/\[DEMO\]\s*/g, '');
+        const evTime = targetEv.time || '10:00';
+        const computed = subtractMinutesFromDateTime(targetEv.date, evTime, offsetMins);
+        const offsetLabel = offsetMins >= 1440
+          ? `${Math.round(offsetMins / 1440)} day(s)`
+          : offsetMins >= 60 && offsetMins % 60 === 0
+          ? `${offsetMins / 60} hour(s)`
+          : `${offsetMins} minutes`;
+        const dateTimeStr = `${computed.date} ${computed.time}`;
+        const assignedTo = entities.person || user.name || 'Family';
+
+        // 1. Update the Calendar event itself with reminder enabled + offset
+        const nowIso = new Date().toISOString();
+        targetEv.reminder = true;
+        targetEv.reminderMinutesBefore = offsetMins;
+        targetEv.history = targetEv.history || [];
+        targetEv.history.push({
+          action: 'updated',
+          byName: user.name,
+          byRole: user.role,
+          timestamp: nowIso,
+          details: `Set reminder ${offsetLabel} before event (${computed.displayTime})`
+        });
+        if (targetEv.id) {
+          await dbMethods.updateFamilyData('events', targetEv.id, {
+            reminder: true,
+            reminderMinutesBefore: offsetMins,
+            history: targetEv.history,
+            lastModifiedByName: user.name,
+            lastModifiedByRole: user.role,
+            lastModifiedAt: nowIso,
+            family_id: user.familyId
+          }, token);
+        }
+
+        // 2. Insert a synchronized Reminder entry in the Reminders table
+        const remPayload = {
+          title: `Reminder (${offsetLabel} before): ${evTitle}`,
+          category: 'Event Reminder',
+          priority: 'High',
+          date_time: dateTimeStr,
+          dateTime: dateTimeStr,
+          completed: false,
+          eventId: targetEv.id,
+          offsetMinutes: offsetMins,
+          assigned_member_name: assignedTo,
+          assignedMemberName: assignedTo,
+          family_id: user.familyId
+        };
+        const savedRem = await dbMethods.insertFamilyData('reminders', remPayload, token);
+        const toAddRem = { ...remPayload, ...(savedRem || {}) };
+        if (!reminders.some((r: any) => r.id === toAddRem.id)) {
+          reminders.unshift(toAddRem);
+        }
+
+        actionsExecuted.push({
+          type: 'add_reminder',
+          title: remPayload.title,
+          detail: `Alert at ${computed.date} ${computed.displayTime} (${offsetLabel} before ${evTitle})`,
+          status: 'success'
+        });
+
+        const formattedEvDate = formatDateHuman(targetEv.date);
+        const reply = `🔔 **Event Reminder Set**: You will be reminded **${offsetLabel} before "${evTitle}"**.\n\n• **Event**: ${evTitle} on **${formattedEvDate}** (${targetEv.date}) at **${formatTime12Hour(evTime)}**\n• **Reminder Alert**: **${computed.date} at ${computed.displayTime}** (${computed.time})\n• **Synced**: Saved to your Reminders & Family Calendar across all family accounts.`;
+        return { reply, text: reply, actionsExecuted, sources: ['Family Calendar', 'Important Reminders'], handled: true };
+      }
+
       const taskTitle = entities.taskTitle || 'Household Reminder';
       const targetDate = entities.date || getKolkataDateString(0);
       const targetTime = entities.time || '18:00';

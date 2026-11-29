@@ -1794,6 +1794,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             description: e.description || '',
             membersInvolved: e.membersInvolved || e.members_involved || [currentUser.name || 'Sarah'],
             reminder: e.reminder !== undefined ? Boolean(e.reminder) : true,
+            reminderMinutesBefore: e.reminderMinutesBefore,
             recurring: e.recurring || 'None',
             priority: e.priority || 'Medium',
             color: e.color,
@@ -1859,7 +1860,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         if (data.allReminders && Array.isArray(data.allReminders)) {
-          setReminders(data.allReminders.map((r: any) => ({
+          const freshReminders: ReminderItem[] = data.allReminders.map((r: any) => ({
             id: r.id || crypto.randomUUID(),
             title: r.title,
             category: r.category || 'General',
@@ -1867,7 +1868,16 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             priority: r.priority || 'Medium',
             completed: Boolean(r.completed),
             assignedMemberName: r.assigned_member_name || r.assignedMemberName || currentUser.name
-          })));
+          }));
+          setReminders(freshReminders);
+          try {
+            const rawCache = localStorage.getItem(`homebrain_family_cache_${currentUser.familyId}`);
+            if (rawCache) {
+              const parsed = JSON.parse(rawCache);
+              parsed.reminders = freshReminders;
+              localStorage.setItem(`homebrain_family_cache_${currentUser.familyId}`, JSON.stringify(parsed));
+            }
+          } catch {}
         }
 
         if (data.allMedicines && Array.isArray(data.allMedicines)) {
@@ -1932,9 +1942,35 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         return;
+      } else {
+        // Backend returned an error: never fabricate a fake success message for mutations!
+        const errBody = await res.json().catch(() => ({}));
+        const aiReply: AIMessage = {
+          id: `msg_${Date.now()}`,
+          sender: 'assistant',
+          text: `⚠️ I couldn't complete that request right now (${errBody?.error || `Server status ${res.status}`}). No changes were made to your family records. Please try again.`,
+          timestamp: new Date().toISOString(),
+          groundingSources: ['HomeBrain System']
+        };
+        setAIMessages(prev => [...prev, aiReply]);
+        setIsAITyping(false);
+        return;
       }
     } catch (apiErr) {
-      console.warn('Backend AI query endpoint failed, using local grounding engine:', apiErr);
+      console.warn('Backend AI query endpoint failed:', apiErr);
+      // Never fake write mutations offline; warn honestly if the user asked to add/update/delete
+      if (/^(?:add|create|schedule|book|set|remind|change|update|move|reschedule|cancel|delete|remove)\b/i.test(text.trim())) {
+        const aiReply: AIMessage = {
+          id: `msg_${Date.now()}`,
+          sender: 'assistant',
+          text: `⚠️ Could not reach HomeBrain Cloud to save that change. Please check your connection and try again — nothing was altered.`,
+          timestamp: new Date().toISOString(),
+          groundingSources: ['HomeBrain System']
+        };
+        setAIMessages(prev => [...prev, aiReply]);
+        setIsAITyping(false);
+        return;
+      }
     }
 
     // Client-side Database RAG Grounding fallback if backend is offline

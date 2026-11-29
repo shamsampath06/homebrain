@@ -29,7 +29,7 @@ function clearPendingAction(sessionKey) {
   pendingActionStore.delete(sessionKey);
 }
 var BIRTHDAY_REGEX = /\b(?:birth\s*days?|b['’]?days?|birhtdays?|birtdays?|brithdays?|bithdays?|bdays?|dob|born)\b/i;
-var CALENDAR_TOPIC_REGEX = /\b(?:birth\s*days?|b['’]?days?|birhtdays?|birtdays?|brithdays?|bithdays?|bdays?|dob|born|anniversary|anniversaries|meeting|meetings|doctor|appointment|appointments|checkup|checkups|housewarming|trip|trips|tour|outing|vacation|holiday|holidays|festival|pongal|diwali|christmas|new\s*year|ramzan|eid|onam|ugadi|holi|navaratri|puja|pooja|function|functions|marriage|wedding|reception|engagement|ceremony|party|dinner|lunch|breakfast|reunion|exam|exams|interview|calendar|schedule|schedules|scheduled|events?|free\s+this|everyone\s+free|who\s+created|who\s+added|events\s+did\s+.*?\s+add|suitable\s+time|meeting\s+time|doing\s+tomorrow|doing\s+today|doing\s+on)\b/i;
+var CALENDAR_TOPIC_REGEX = /\b(?:birth\s*days?|b['’]?days?|birhtdays?|birtdays?|brithdays?|bithdays?|bdays?|dob|born|anniversary|anniversaries|meeting|meetings|doctor|appointment|appointments|checkup|checkups|housewarming|trip|trips|tour|outing|vacation|holiday|holidays|festival|pongal|diwali|christmas|new\s*year|ramzan|eid|onam|ugadi|holi|navaratri|puja|pooja|function|functions|marriage|wedding|reception|engagement|ceremony|party|dinner|lunch|breakfast|reunion|exam|exams|interview|calendar|schedule|schedules|scheduled|events?|free\s+this|free\s+tomorrow|free\s+today|free\s+on|free\s+at|am\s+i\s+free|are\s+we\s+(?:all\s+)?free|is\s+\w+\s+free|everyone\s+free|who\s+created|who\s+added|events\s+did\s+.*?\s+add|suitable\s+time|meeting\s+time|doing\s+tomorrow|doing\s+today|doing\s+on)\b/i;
 var COMMON_GROCERY_ITEMS_REGEX = /\b(?:milk|curd|yogurt|butter|paneer|cheese|ghee|bread|eggs?|rice|basmati|wheat|atta|flour|dal|toor\s*dal|moong\s*dal|chana\s*dal|urad\s*dal|sugar|salt|jaggery|oil|cooking\s*oil|sunflower\s*oil|olive\s*oil|mustard\s*oil|coconut\s*oil|tea|coffee|biscuits?|cookies?|snacks?|noodles?|pasta|oats|cornflakes|tomato(?:es)?|onions?|potato(?:es)?|garlic|ginger|chillies|chilli|coriander|mint|curry\s*leaves|carrots?|beans|peas|spinach|cabbage|cauliflower|brinjal|okra|ladies\s*finger|cucumber|lemons?|apples?|bananas?|oranges?|mangoes?|grapes|pomegranate|papaya|watermelon|chicken|mutton|fish|prawns|meat|soap|shampoo|toothpaste|detergent|dishwash(?:ing)?|cleaner|handwash|sanitizer|tissues?|toilet\s*paper|water\s*can|vegetables?|veggies|fruits?|spices?|turmeric|chilli\s*powder|garam\s*masala|pepper|cumin|mustard|almonds?|cashews?|raisins?|walnuts?|dates|honey|jam|ketchup|sauce|vinegar|mayonnaise|arisi|paruppu)\b/i;
 function inferGroceryCategory(itemName) {
   const lower = (itemName || "").toLowerCase();
@@ -401,7 +401,7 @@ function extractCalendarEventDetails(rawQuery, entities) {
   if (asMatch && asMatch[1]) {
     extractedTitle = asMatch[1].trim();
   } else {
-    let working = clean.replace(/^(?:please\s+)?(?:schedule|add|plan|create|set|book|update|change|move|reschedule)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+)?/i, "").replace(/^event\s+/i, "").replace(/(?:location|venue|at\s+venue)\s*[:=]\s*[^,;]+/gi, " ").replace(/(?:description|desc|details|notes?)\s*[:=]\s*[^,;]+/gi, " ").replace(/\bwith\s+description\s+[^,;]+/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)\s+\d{4}-\d{1,2}-\d{1,2}\b/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)\s+\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?\b/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)?\s*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?\b/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)?\s*\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s*,?\s*\d{4})?\b/gi, " ").replace(/\b(?:on|in|for|to)?\s*(?:tomorrow|today|tonight|next\s+\w+|this\s+\w+|sunday|monday|tuesday|wednesday|thursday|friday|saturday|naalaiku)\b/gi, " ").replace(/\b(?:at|by|from)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\b/gi, " ").replace(/\b(?:in|to|on)\s+(?:my\s+|our\s+|the\s+)?(?:family\s+)?(?:calendar|schedule|events?)\b/gi, " ").replace(/\b(?:add\s+pannu|add\s+pannunga|podu)\b/gi, " ").replace(/\bdate\b$/i, "").replace(/^\bdate\b/i, "").replace(/\s+/g, " ").trim();
+    let working = clean.replace(/^(?:please\s+)?(?:schedule|add|plan|create|set|book|update|change|move|reschedule|cancel|delete|remove)\s+(?:a\s+|an\s+|the\s+|my\s+|our\s+)?(?:new\s+)?/i, "").replace(/^event\s+/i, "").replace(/(?:location|venue|at\s+venue)\s*[:=]\s*[^,;]+/gi, " ").replace(/(?:description|desc|details|notes?)\s*[:=]\s*[^,;]+/gi, " ").replace(/\bwith\s+description\s+[^,;]+/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)\s+\d{4}-\d{1,2}-\d{1,2}\b/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)\s+\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?\b/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)?\s*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?\b/gi, " ").replace(/\b(?:date\s+)?(?:on|in|for|to)?\s*\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s*,?\s*\d{4})?\b/gi, " ").replace(/\b(?:on|in|for|to)?\s*(?:tomorrow|today|tonight|next\s+\w+|this\s+\w+|sunday|monday|tuesday|wednesday|thursday|friday|saturday|naalaiku)\b/gi, " ").replace(/\b(?:at|by|from|to)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/gi, " ").replace(/\b(?:at|by|from)\s+\d{1,2}:\d{2}\b/gi, " ").replace(/\b(?:in|to|on)\s+(?:my\s+|our\s+|the\s+)?(?:family\s+)?(?:calendar|schedule|events?)\b/gi, " ").replace(/\b(?:add\s+pannu|add\s+pannunga|podu)\b/gi, " ").replace(/\bdate\b$/i, "").replace(/^\bdate\b/i, "").replace(/[.,!?;:]+$/g, "").replace(/^[.,!?;:]+/g, "").replace(/\s+/g, " ").trim();
     extractedTitle = working;
   }
   if (!extractedTitle || /^(?:event|date|calendar|schedule|it)$/i.test(extractedTitle)) {
@@ -426,6 +426,62 @@ function getKolkataDateString(offsetDays = 0) {
   const d = /* @__PURE__ */ new Date();
   d.setDate(d.getDate() + offsetDays);
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+function formatTime12Hour(time24) {
+  const m = String(time24 || "10:00").match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return time24;
+  let h = parseInt(m[1], 10);
+  const mins = m[2];
+  const ampm = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return `${h}:${mins} ${ampm}`;
+}
+function subtractMinutesFromDateTime(dateStr, timeStr, offsetMinutes) {
+  const [y, mo, d] = (dateStr || getKolkataDateString(0)).split("-").map(Number);
+  const [hh, mm] = (timeStr || "10:00").split(":").map(Number);
+  const dt = new Date(Date.UTC(y || 2026, (mo || 1) - 1, d || 1, isNaN(hh) ? 10 : hh, isNaN(mm) ? 0 : mm, 0));
+  dt.setUTCMinutes(dt.getUTCMinutes() - offsetMinutes);
+  const outDate = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+  const outTime = `${String(dt.getUTCHours()).padStart(2, "0")}:${String(dt.getUTCMinutes()).padStart(2, "0")}`;
+  return { date: outDate, time: outTime, displayTime: formatTime12Hour(outTime) };
+}
+function resolveEventFromConversationContext(conversationHistory, events) {
+  if (!Array.isArray(events) || events.length === 0) return null;
+  const recentMsgs = Array.isArray(conversationHistory) ? [...conversationHistory].reverse().slice(0, 6) : [];
+  for (const msg of recentMsgs) {
+    const txt = String(msg?.text || "");
+    if (!txt) continue;
+    const titlePatterns = [
+      /Scheduled\s+\*\*"([^"]+)"\*\*/i,
+      /\*\*"([^"]+)"\*\*/,
+      /(?:Updated|Rescheduled|Deleted|Added|Reminder.*?for)\s*:?\s*\*\*([^*]+)\*\*/i,
+      /•\s*\*\*\d{4}-\d{2}-\d{2}\s+at\s+[\d:]+\*\*:\s*([^(]+?)(?:\s*\(|$)/i,
+      /\*\*([A-Za-z][A-Za-z0-9\s'&-]{1,45})\*\*/
+    ];
+    for (const pat of titlePatterns) {
+      const m = txt.match(pat);
+      if (m && m[1]) {
+        const candidate = m[1].replace(/["*]/g, "").trim().toLowerCase();
+        if (candidate && !["added to family calendar", "event updated", "meeting updated", "appointment updated", "reminder added", "notice"].includes(candidate)) {
+          const found = events.find((e) => {
+            const t = (e.title || "").replace(/\[DEMO\]\s*/g, "").trim().toLowerCase();
+            return t === candidate || t.includes(candidate) || candidate.includes(t);
+          });
+          if (found) return found;
+        }
+      }
+    }
+    const lowerTxt = txt.toLowerCase();
+    const byTitleMention = events.find((e) => {
+      const t = (e.title || "").replace(/\[DEMO\]\s*/g, "").trim().toLowerCase();
+      return t.length >= 3 && lowerTxt.includes(t);
+    });
+    if (byTitleMention) return byTitleMention;
+  }
+  const sortedByCreated = [...events].sort(
+    (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+  );
+  return sortedByCreated[0] || events[0] || null;
 }
 function parseDateAndRelativeTime(raw) {
   if (!raw) return {};
@@ -632,7 +688,29 @@ function classifyIntentAndExtractEntities(rawQuery) {
       entities.person = customPerson;
     }
   }
-  if (/^(?:yes\s+)?(?:please\s+)?(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+existing|\s+and\s+(?:change|chnage|chagne)|\s+into|\s+to)?(?:\s+.*)?$/i.test(clean) && (clean.includes("it") || clean.includes("into") || clean.includes("date") || clean.includes("existing") || clean.includes("change") || clean.includes("chnage"))) {
+  if (/^(?:please\s+)?(?:change|move|reschedule|shift|postpone|update|set)\s+(?:it|that|that\s+event|the\s+event|this\s+event)\s+(?:to|for|at|on)\s+.+$/i.test(clean)) {
+    return {
+      operation: "UPDATE",
+      module: "calendar",
+      intentName: "update_calendar_event",
+      entities: { ...entities, ...dateInfo, isContextPronoun: true },
+      confidence: 0.99,
+      rawQuery,
+      normalizedQuery: clean
+    };
+  }
+  if (/^(?:please\s+)?(?:cancel|delete|remove)\s+(?:it|that|that\s+event|the\s+event|this\s+event)$/i.test(clean)) {
+    return {
+      operation: "DELETE",
+      module: "calendar",
+      intentName: "delete_calendar_event",
+      entities: { ...entities, ...dateInfo, isContextPronoun: true },
+      confidence: 0.99,
+      rawQuery,
+      normalizedQuery: clean
+    };
+  }
+  if (/^(?:yes\s+)?(?:please\s+)?(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+the\s+date|\s+existing|\s+existing\s+event|\s+and\s+(?:change|chnage|chagne)(?:\s+date)?)?$/i.test(clean)) {
     return {
       operation: "UPDATE",
       module: "calendar",
@@ -937,7 +1015,18 @@ function classifyIntentAndExtractEntities(rawQuery) {
     if (/^(?:remind|set\s+a\s+reminder|add\s+a\s+reminder|create\s+a\s+reminder|set\s+an\s+alarm|add|create|tell|ask|assign)\b/i.test(clean) || clean.includes("reminder podu") || clean.includes("reminder set pannunga")) {
       operation = "CREATE";
       intentName = isTaskWord ? "add_task" : "create_reminder";
-      let title = qTrim.replace(/^(?:please\s+)?(?:remind\s+me\s+(?:tomorrow\s+|tonight\s+|every\s+\w+\s+|\d+\s+days?\s+before\s+the\s+event\s+)?(?:to\s+|about\s+|for\s+)?)/i, "").replace(/^(?:please\s+)?(?:add|create|set)\s+(?:a\s+|an\s+)?(?:high\s+priority\s+)?(?:reminder|task|alarm)\s*(?:one\s+day\s+before\s+)?(?:to\s+|for\s+|about\s+)?/i, "").replace(/^(?:tell|ask|assign)\s+[a-zA-Z]+\s+to\s+/i, "").replace(/\s*(?:ku\s+reminder\s+podu|reminder\s+podu|reminder\s+set\s+pannunga)$/i, "").replace(/\s+(?:tomorrow|tonight|today)\s+to\s+/i, " ").trim();
+      const beforeMatch = clean.match(/\b(\d+|one|two|five|ten|fifteen|thirty)\s*(min(?:ute)?s?|hr?s?|hours?|days?)\s+before\s+(?:(?:the|an?|my|our)\s+)?(.+)$/i);
+      if (beforeMatch) {
+        const wordNums = { one: 1, two: 2, five: 5, ten: 10, fifteen: 15, thirty: 30 };
+        const rawNum = beforeMatch[1].toLowerCase();
+        const numVal = wordNums[rawNum] ?? parseInt(rawNum, 10);
+        const unit = beforeMatch[2].toLowerCase();
+        if (!isNaN(numVal) && numVal > 0) {
+          entities.reminderOffsetMinutes = unit.startsWith("day") ? numVal * 1440 : unit.startsWith("h") ? numVal * 60 : numVal;
+          entities.targetEventHint = beforeMatch[3].replace(/[.,!?;:]+$/g, "").trim();
+        }
+      }
+      let title = qTrim.replace(/^(?:please\s+)?(?:remind\s+me\s+(?:tomorrow\s+|tonight\s+|every\s+\w+\s+|\d+\s+(?:min(?:ute)?s?|hours?|days?)\s+before\s+(?:the\s+|an?\s+)?event\s+)?(?:to\s+|about\s+|for\s+)?)/i, "").replace(/^(?:please\s+)?(?:add|create|set)\s+(?:a\s+|an\s+)?(?:high\s+priority\s+)?(?:reminder|task|alarm)\s*(?:(?:one|\d+)\s+(?:min(?:ute)?s?|hours?|days?)\s+before\s+)?(?:to\s+|for\s+|about\s+)?/i, "").replace(/^(?:tell|ask|assign)\s+[a-zA-Z]+\s+to\s+/i, "").replace(/\s*(?:ku\s+reminder\s+podu|reminder\s+podu|reminder\s+set\s+pannunga)$/i, "").replace(/\s+(?:tomorrow|tonight|today)\s+to\s+/i, " ").replace(/[.,!?;:]+$/g, "").trim();
       if (/set\s+an\s+alarm\s+for\s+(.+)/i.test(clean)) {
         const alM = clean.match(/set\s+an\s+alarm\s+for\s+(.+)/i);
         title = `Alarm (${alM ? alM[1].toUpperCase() : "6:00 AM"})`;
@@ -991,7 +1080,7 @@ function classifyIntentAndExtractEntities(rawQuery) {
   }
   const isOtherModuleExplicit = /\b(?:grocery|groceries|shopping\s*list|milk|rice|tomato|onion|oil|egg|vegetable|bread|water\s*can|sugar|bill|electricity|eb|water\s*bill|internet\s*bill|wifi\s*bill|expense|petrol|salary|budget|rs|inr|aadhaar|pan\s*card|pan|passport|licen[cs]e|dl|marksheet|certificate|degree|voter|insurance|bank\s*statement|property|document|pdf|vault|task|assignment|to-do|todo|snooze|alarm|wi-fi\s*password|wifi\s*password|gas\s*cylinder|meter\s*reading|household\s*inventory)\b|₹/i.test(clean);
   const isDateBasedCalendarCommand = !isOtherModuleExplicit && !!dateInfo.date && /^(?:add|schedule|plan|create|set|book|change|move|reschedule|postpone|update|cancel|delete|remove)\b/i.test(clean);
-  const isCalendarTopic = CALENDAR_TOPIC_REGEX.test(clean) && !/\b(?:grocery|groceries|bread|milk|bill|eb|expense)\b/i.test(clean) || isDateBasedCalendarCommand || /\b(?:what\s+(?:is|are)\s+.*?\s+doing|doing\s+tomorrow|doing\s+today|doing\s+on)\b/i.test(clean) || /\b(?:is\s+everyone\s+free|are\s+we\s+all\s+free|who\s+is\s+free)\b/i.test(clean) || /\b(?:suitable\s+time|find\s+a\s+time|recommend\s+a\s+time)\b/i.test(clean) || /\b(?:who\s+created|who\s+added|events\s+did\s+.*?\s+add)\b/i.test(clean) || /\b(?:when\s+is\s+.*?\s+exam)\b/i.test(clean) || /\b(?:family\s+schedule|today['’]?s\s+family\s+schedule)\b/i.test(clean) || clean.includes("appa birthday") || clean.includes("meeting add pannunga") || /\bac\s+service\s+on\b/i.test(clean);
+  const isCalendarTopic = CALENDAR_TOPIC_REGEX.test(clean) && !/\b(?:grocery|groceries|bread|milk|bill|eb|expense)\b/i.test(clean) || isDateBasedCalendarCommand || /\b(?:what\s+(?:is|are)\s+.*?\s+doing|doing\s+tomorrow|doing\s+today|doing\s+on)\b/i.test(clean) || /\b(?:is\s+everyone\s+free|are\s+we\s+(?:all\s+)?free|who\s+is\s+free|am\s+i\s+free|is\s+\w+\s+free|free\s+tomorrow|free\s+today|free\s+at\s+\d|do\s+i\s+have\s+anything)\b/i.test(clean) || /\b(?:suitable\s+time|find\s+a\s+time|recommend\s+a\s+time)\b/i.test(clean) || /\b(?:who\s+created|who\s+added|events\s+did\s+.*?\s+add)\b/i.test(clean) || /\b(?:when\s+is\s+.*?\s+exam)\b/i.test(clean) || /\b(?:family\s+schedule|today['’]?s\s+family\s+schedule)\b/i.test(clean) || clean.includes("appa birthday") || clean.includes("meeting add pannunga") || /\bac\s+service\s+on\b/i.test(clean);
   if (isCalendarTopic) {
     module = "calendar";
     if (BIRTHDAY_REGEX.test(clean)) entities.eventType = "birthday";
@@ -1228,6 +1317,32 @@ async function processIntelligentAction(rawQuery, contextData, dbMethods) {
           data: { person: "Father" },
           createdAt: Date.now()
         };
+      } else if (/are\s+you\s+sure\s+you\s+want\s+to\s+delete\s+\*\*([^*]+)\*\*/i.test(lastAssistantMsg.text)) {
+        const delTitleMatch = lastAssistantMsg.text.match(/are\s+you\s+sure\s+you\s+want\s+to\s+delete\s+\*\*([^*]+)\*\*/i);
+        const delDateMatch = lastAssistantMsg.text.match(/\((\d{4}-\d{2}-\d{2})\)/);
+        const delTitle = delTitleMatch ? delTitleMatch[1].trim() : "";
+        const delDate = delDateMatch ? delDateMatch[1] : "";
+        const matchedEv = events.find((e) => {
+          const t = (e.title || "").replace(/\[DEMO\]\s*/g, "").trim().toLowerCase();
+          const titleOk = delTitle && (t === delTitle.toLowerCase() || t.includes(delTitle.toLowerCase()));
+          const dateOk = !delDate || e.date === delDate;
+          return titleOk && dateOk;
+        }) || events.find((e) => delTitle && (e.title || "").toLowerCase().includes(delTitle.toLowerCase()));
+        if (matchedEv) {
+          pendingAction = {
+            id: "recovered_delete_from_history",
+            sessionKey,
+            type: "calendar_delete_confirm",
+            data: {
+              eventId: matchedEv.id,
+              title: (matchedEv.title || delTitle).replace(/\[DEMO\]\s*/g, ""),
+              date: matchedEv.date || delDate,
+              time: matchedEv.time || "10:00",
+              category: matchedEv.category || "General"
+            },
+            createdAt: Date.now()
+          };
+        }
       }
     }
   }
@@ -1806,6 +1921,58 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
       const isBirthday = entities.eventType === "birthday";
       const requestedDate = entities.date;
       const requestedTime = entities.time;
+      if (entities.isContextPronoun) {
+        const contextEv = resolveEventFromConversationContext(conversationHistory, events);
+        if (!contextEv) {
+          const reply3 = `I couldn't find a recent calendar event to update. Please tell me the event name (for example, "Change my doctor appointment to 11 AM").`;
+          return { reply: reply3, text: reply3, actionsExecuted, sources: ["Family Calendar"], handled: true };
+        }
+        if (!requestedDate && !requestedTime) {
+          const reply3 = `What new date or time should I reschedule **"${(contextEv.title || "Event").replace(/\[DEMO\]\s*/g, "")}"** to?`;
+          return { reply: reply3, text: reply3, actionsExecuted, sources: ["Family Calendar"], handled: true };
+        }
+        const cleanTitle = (contextEv.title || "Event").replace(/\[DEMO\]\s*/g, "");
+        const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+        const patch = {
+          family_id: user.familyId,
+          lastModifiedByName: user.name,
+          lastModifiedByRole: user.role,
+          lastModifiedAt: nowIso
+        };
+        if (requestedDate) {
+          contextEv.date = requestedDate;
+          patch.date = requestedDate;
+        }
+        if (requestedTime) {
+          contextEv.time = requestedTime;
+          patch.time = requestedTime;
+        }
+        contextEv.lastModifiedByName = user.name;
+        contextEv.lastModifiedByRole = user.role;
+        contextEv.lastModifiedAt = nowIso;
+        contextEv.history = contextEv.history || [];
+        contextEv.history.push({
+          action: "rescheduled",
+          byName: user.name,
+          byRole: user.role,
+          timestamp: nowIso,
+          details: `Rescheduled to ${contextEv.date} at ${contextEv.time || "10:00"} via HomeBrain AI`
+        });
+        patch.history = contextEv.history;
+        if (contextEv.id) {
+          await dbMethods.updateFamilyData("events", contextEv.id, patch, token);
+        }
+        actionsExecuted.push({
+          type: "add_event",
+          title: cleanTitle,
+          detail: `Updated to ${contextEv.date} at ${contextEv.time || "10:00"}`,
+          status: "success"
+        });
+        const formatted = formatDateHuman(contextEv.date);
+        const displayTime = formatTime12Hour(contextEv.time || "10:00");
+        const reply2 = `\u2705 **Event Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${contextEv.date}) at **${displayTime}** (${contextEv.time || "10:00"}) and synced across your family accounts.`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
+      }
       if (isBirthday || person && /birthday|bday/i.test(clean)) {
         const targetPerson = person || "Father";
         const existingBday = events.find((e) => isEventForCelebrant(e, targetPerson, "birthday")) || events.find((e) => isEventForCelebrant(e, targetPerson));
@@ -1815,8 +1982,8 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             type: "calendar_missing_date",
             data: { person: targetPerson }
           });
-          const reply = `What is the new date for ${targetPerson}'s birthday?`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          const reply2 = `What is the new date for ${targetPerson}'s birthday?`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
         const reqFormatted = formatDateHuman(requestedDate);
         if (existingBday) {
@@ -1831,10 +1998,10 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             detail: `Updated date to ${requestedDate}`,
             status: "success"
           });
-          const reply = `\u{1F382} **Birthday Updated**: **${cleanTitle}** has been updated to **${reqFormatted}** (${requestedDate}).
+          const reply2 = `\u{1F382} **Birthday Updated**: **${cleanTitle}** has been updated to **${reqFormatted}** (${requestedDate}).
 
 \u2022 **${requestedDate} at ${existingBday.time || "19:00"}**: ${cleanTitle} (Birthday) - Members: ${targetPerson}`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         } else {
           const payload = {
             title: `${targetPerson}'s Birthday`,
@@ -1857,10 +2024,10 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             detail: `Saved on ${requestedDate}`,
             status: "success"
           });
-          const reply = `\u{1F382} **Birthday Updated**: **${payload.title}** has been set to **${reqFormatted}** (${requestedDate}).
+          const reply2 = `\u{1F382} **Birthday Updated**: **${payload.title}** has been set to **${reqFormatted}** (${requestedDate}).
 
 \u2022 **${requestedDate} at ${payload.time}**: ${payload.title} (Birthday) - Members: ${targetPerson}`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
       if (/meeting/i.test(clean)) {
@@ -1894,7 +2061,7 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
           });
           patch.history = meetingEv.history;
           if (meetingEv.id) {
-            await dbMethods.updateFamilyData("events", meetingEv.id, patch, token);
+            await dbMethods.updateFamilyData("events", meetingEv.id, { ...patch, family_id: user.familyId }, token);
           }
           actionsExecuted.push({
             type: "add_event",
@@ -1902,8 +2069,8 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             detail: `Updated to ${meetingEv.date} at ${meetingEv.time || "15:00"}`,
             status: "success"
           });
-          const reply = `\u2705 **Meeting Updated**: **${cleanTitle}** has been moved to **${meetingEv.date}** at **${meetingEv.time || "15:00"}**.`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          const reply2 = `\u2705 **Meeting Updated**: **${cleanTitle}** has been moved to **${meetingEv.date}** at **${meetingEv.time || "15:00"}**.`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
       if (/dinner|lunch|breakfast|meal/i.test(clean)) {
@@ -1929,8 +2096,8 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             status: "success"
           });
           const formatted = formatDateHuman(dinnerEv.date);
-          const reply = `\u{1F37D}\uFE0F **Event Updated**: **${cleanTitle}** has been moved to **${formatted}** (${dinnerEv.date}) at **${dinnerEv.time || "20:00"}**.`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          const reply2 = `\u{1F37D}\uFE0F **Event Updated**: **${cleanTitle}** has been moved to **${formatted}** (${dinnerEv.date}) at **${dinnerEv.time || "20:00"}**.`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
       const explicitLocMatch = rawQuery.match(/(?:update|change|set)\s+(?:the\s+)?(?:event\s+)?location\s+(?:to\s+|as\s+)?(.+)/i);
@@ -1949,8 +2116,8 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             detail: `Updated location to ${newLocation}`,
             status: "success"
           });
-          const reply = `\u{1F4CD} **Location Updated**: Location for **${cleanTitle}** has been updated to **${newLocation}**.`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          const reply2 = `\u{1F4CD} **Location Updated**: Location for **${cleanTitle}** has been updated to **${newLocation}**.`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
       const explicitDescMatch = rawQuery.match(/(?:update|change|set)\s+(?:the\s+)?(?:event\s+)?description\s+(?:to\s+|as\s+)?(.+)/i);
@@ -1969,8 +2136,8 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             detail: `Updated description`,
             status: "success"
           });
-          const reply = `\u{1F4DD} **Description Updated**: Description for **${cleanTitle}** has been updated to: *"${newDesc}"*.`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          const reply2 = `\u{1F4DD} **Description Updated**: Description for **${cleanTitle}** has been updated to: *"${newDesc}"*.`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
       const explicitTitleMatch = rawQuery.match(/(?:update|change|set)\s+(?:the\s+)?(?:event\s+)?title\s+(?:to\s+|as\s+)?(.+)/i);
@@ -1989,8 +2156,8 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             detail: `Renamed from ${oldTitle}`,
             status: "success"
           });
-          const reply = `\u270F\uFE0F **Title Updated**: Event title has been changed from **${oldTitle}** to **${newTitle}**.`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          const reply2 = `\u270F\uFE0F **Title Updated**: Event title has been changed from **${oldTitle}** to **${newTitle}**.`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
       if (/appointment|doctor|dentist|clinic|hospital/i.test(clean)) {
@@ -2031,7 +2198,7 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
           });
           patch.history = apptEv.history;
           if (apptEv.id) {
-            await dbMethods.updateFamilyData("events", apptEv.id, patch, token);
+            await dbMethods.updateFamilyData("events", apptEv.id, { ...patch, family_id: user.familyId }, token);
           }
           actionsExecuted.push({
             type: "add_event",
@@ -2040,8 +2207,9 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             status: "success"
           });
           const formatted = formatDateHuman(apptEv.date);
-          const reply = `\u{1FA7A} **Appointment Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${apptEv.date}) at **${apptEv.time || "10:00"}**${apptEv.location ? ` at **${apptEv.location}**` : ""}.`;
-          return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          const displayTime = formatTime12Hour(apptEv.time || "10:00");
+          const reply2 = `\u{1FA7A} **Appointment Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${apptEv.date}) at **${displayTime}** (${apptEv.time || "10:00"})${apptEv.location ? ` at **${apptEv.location}**` : ""} and synced across your family accounts.`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
       const { title: targetTitle } = extractCalendarEventDetails(rawQuery, entities);
@@ -2053,6 +2221,7 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
         const cleanTitle = (matchedEvent.title || targetTitle).replace(/\[DEMO\]\s*/g, "");
         const nowIso = (/* @__PURE__ */ new Date()).toISOString();
         const patch = {
+          family_id: user.familyId,
           lastModifiedByName: user.name,
           lastModifiedByRole: user.role,
           lastModifiedAt: nowIso
@@ -2087,19 +2256,23 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
           status: "success"
         });
         const formatted = formatDateHuman(matchedEvent.date);
-        const reply = `\u2705 **Event Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${matchedEvent.date}) at **${matchedEvent.time || "10:00"}**.`;
-        return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+        const displayTime = formatTime12Hour(matchedEvent.time || "10:00");
+        const reply2 = `\u2705 **Event Updated**: **${cleanTitle}** has been rescheduled to **${formatted}** (${matchedEvent.date}) at **${displayTime}** (${matchedEvent.time || "10:00"}) and synced across your family accounts.`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
       }
+      const reply = `I couldn't find **"${targetTitle}"** in your Family Calendar to update. Would you like me to schedule it as a new event instead?`;
+      return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
     }
     if (operation === "DELETE") {
       const person = entities.person;
       const requestedDate = entities.date;
       const { title: targetTitle } = extractCalendarEventDetails(rawQuery, entities);
-      const matched = events.find((e) => {
+      const matched = entities.isContextPronoun ? resolveEventFromConversationContext(conversationHistory, events) : events.find((e) => {
         if (person && isEventForCelebrant(e, person, entities.eventType)) return true;
         if (/dinner/i.test(clean) && /dinner|meal/i.test(e.title || "")) return true;
+        if (/meeting/i.test(clean) && /meeting/i.test(e.title || "")) return true;
         if (/birthday\s+reminder/i.test(clean) && (/reminder/i.test(e.title || "") || /birthday/i.test(e.title || ""))) return true;
-        if (/appointment/i.test(clean) && (/appointment|doctor|dentist/i.test(e.title || "") || e.category === "Appointment")) {
+        if (/appointment|doctor|dentist/i.test(clean) && (/appointment|doctor|dentist|clinic|checkup/i.test(e.title || "") || (e.category || "").toLowerCase() === "appointment")) {
           if (requestedDate && e.date === requestedDate) return true;
           if (!requestedDate) return true;
         }
@@ -2122,6 +2295,22 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
           return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
         const cleanTitle = (matched.title || "").replace(/\[DEMO\]\s*/g, "");
+        const isPreConfirmed = /^(?:yes[\s,]+|confirm\s+)/i.test(clean);
+        if (isPreConfirmed) {
+          if (matched.id) {
+            await dbMethods.deleteFamilyData("events", matched.id, token);
+          }
+          const idx = events.findIndex((e) => e.id === matched.id);
+          if (idx >= 0) events.splice(idx, 1);
+          actionsExecuted.push({
+            type: "add_event",
+            title: cleanTitle,
+            detail: `Deleted event scheduled on ${matched.date}`,
+            status: "success"
+          });
+          const reply2 = `\u{1F5D1}\uFE0F **Event Deleted**: **${cleanTitle}** scheduled on ${matched.date} has been permanently removed from your Family Calendar and synced across all accounts.`;
+          return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar"], handled: true };
+        }
         setPendingAction(sessionKey, {
           sessionKey,
           type: "calendar_delete_confirm",
@@ -2199,7 +2388,7 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
           return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
-      if (/\b(?:is\s+everyone\s+free|are\s+we\s+all\s+free|who\s+is\s+free|free\s+this|free\s+on)\b/i.test(clean)) {
+      if (/\b(?:am\s+i\s+free|are\s+we\s+(?:all\s+)?free|is\s+everyone\s+free|who\s+is\s+free|is\s+\w+\s+free|free\s+this|free\s+tomorrow|free\s+today|free\s+on|free\s+at|do\s+i\s+have\s+anything)\b/i.test(clean)) {
         let targetDate = entities.date;
         if (!targetDate) {
           if (clean.includes("sunday")) {
@@ -2216,26 +2405,69 @@ Scheduled **"${payload.title}"** on **${formatted}** (${payload.date}) at **${pa
             targetDate = getKolkataDateString(0);
           }
         }
-        const dateEvents = events.filter((e) => e.date === targetDate);
+        const isSelfCheck = /\b(?:am\s+i\s+free|do\s+i\s+have\s+anything)\b/i.test(clean);
+        const targetPerson = isSelfCheck ? user.name : entities.person;
+        const requestedTime = entities.time;
         const formatted = formatDateHuman(targetDate);
-        if (dateEvents.length === 0) {
-          const reply = `\u{1F389} **Everyone is completely free on ${formatted} (${targetDate})!**
+        const dateEvents = events.filter((e) => {
+          if (e.date !== targetDate) return false;
+          if (targetPerson && !/\b(?:everyone|we\s+all|family)\b/i.test(clean)) {
+            return isEventInvolvingPerson(e, targetPerson) || e.userId === user.id;
+          }
+          return true;
+        });
+        const toMinutes = (t) => {
+          const [h, m] = String(t || "10:00").split(":").map(Number);
+          return (isNaN(h) ? 10 : h) * 60 + (isNaN(m) ? 0 : m);
+        };
+        if (requestedTime) {
+          const reqMins = toMinutes(requestedTime);
+          const displayReqTime = formatTime12Hour(requestedTime);
+          const conflictingEvents = dateEvents.filter((e) => Math.abs(toMinutes(e.time) - reqMins) < 60);
+          const subject = isSelfCheck ? "you are" : targetPerson ? `${targetPerson} is` : "everyone is";
+          if (conflictingEvents.length === 0) {
+            const otherDaySummary = dateEvents.length > 0 ? `
 
-There are no events, appointments, or conflicts scheduled for any family member on this day.`;
+\u{1F4CC} **Other events on ${formatted}**:
+` + dateEvents.map((e) => `\u2022 **${(e.title || "").replace(/\[DEMO\]\s*/g, "")}** at ${formatTime12Hour(e.time || "10:00")} (${e.time || "10:00"})`).join("\n") : "\n\nNo other events are scheduled on this day.";
+            const reply = `\u2705 **Yes, ${subject} free on ${formatted} (${targetDate}) at ${displayReqTime} (${requestedTime})!**${otherDaySummary}
+
+Would you like me to schedule an event at ${displayReqTime}?`;
+            return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          } else {
+            const conflictList = conflictingEvents.map(
+              (e) => `\u2022 **${(e.title || "").replace(/\[DEMO\]\s*/g, "")}** at **${formatTime12Hour(e.time || "10:00")}** (${e.time || "10:00"})`
+            ).join("\n");
+            const candidateSlots = ["09:00", "11:00", "14:00", "16:00", "18:00", "19:30"].filter(
+              (slot) => !dateEvents.some((e) => Math.abs(toMinutes(e.time) - toMinutes(slot)) < 60)
+            ).slice(0, 3).map((s) => formatTime12Hour(s));
+            const reply = `\u26A0\uFE0F **No, ${isSelfCheck ? "you have" : `${targetPerson || "the family"} has`} a conflict on ${formatted} (${targetDate}) around ${displayReqTime} (${requestedTime})**:
+
+${conflictList}${candidateSlots.length > 0 ? `
+
+\u{1F4A1} **Suggested Open Slots on ${formatted}**: ${candidateSlots.join(", ")}` : ""}`;
+            return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
+          }
+        }
+        if (dateEvents.length === 0) {
+          const subject = isSelfCheck ? "You are" : targetPerson ? `${targetPerson} is` : "Everyone is";
+          const reply = `\u{1F389} **${subject} completely free on ${formatted} (${targetDate})!**
+
+There are no events, appointments, or conflicts scheduled on this day.`;
           return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
         } else {
           const busySummary = dateEvents.map((e) => {
             const cleanT = (e.title || "").replace(/\[DEMO\]\s*/g, "");
             const mems = (Array.isArray(e.members_involved || e.membersInvolved) ? e.members_involved || e.membersInvolved : ["Family"]).join(", ");
-            return `\u2022 **${cleanT}** at ${e.time || "10:00"} (${e.category || "General"}) - Busy: ${mems}`;
+            return `\u2022 **${cleanT}** at ${formatTime12Hour(e.time || "10:00")} (${e.time || "10:00"}) (${e.category || "General"}) - Busy: ${mems}`;
           }).join("\n");
-          const reply = `\u{1F4C5} **Family Availability for ${formatted} (${targetDate})**:
+          const reply = `\u{1F4C5} **Availability for ${formatted} (${targetDate})**:
 
-Not everyone is free all day. Here are the scheduled events:
+Here are the scheduled events:
 
 ${busySummary}
 
-\u{1F4A1} **Free Time**: The family has open availability outside of these scheduled event windows.`;
+\u{1F4A1} **Free Time**: You have open availability outside of these scheduled windows.`;
           return { reply, text: reply, actionsExecuted, sources: ["Family Calendar"], handled: true };
         }
       }
@@ -3247,6 +3479,89 @@ ${itemsList}
   }
   if (module === "reminders" || module === "tasks") {
     if (operation === "CREATE" || operation === "REMIND") {
+      if (entities.reminderOffsetMinutes && entities.reminderOffsetMinutes > 0) {
+        const offsetMins = entities.reminderOffsetMinutes;
+        const hint = (entities.targetEventHint || "").toLowerCase().trim();
+        const isGenericHint = !hint || /^(?:an?\s+event|the\s+event|event|it|that|that\s+event|next\s+event|upcoming\s+event)$/i.test(hint);
+        const todayStr = getKolkataDateString(0);
+        let targetEv = null;
+        if (!isGenericHint) {
+          targetEv = events.find((e) => {
+            const t = (e.title || "").replace(/\[DEMO\]\s*/g, "").toLowerCase();
+            return t.includes(hint) || hint.includes(t) || hint.includes("appointment") && (e.category || "").toLowerCase() === "appointment";
+          });
+        }
+        if (!targetEv) {
+          targetEv = resolveEventFromConversationContext(conversationHistory, events);
+        }
+        if (!targetEv && events.length > 0) {
+          const upcoming = [...events].filter((e) => e.date >= todayStr).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.time || "").localeCompare(b.time || ""));
+          targetEv = upcoming[0] || events[0];
+        }
+        if (!targetEv) {
+          const reply3 = `I couldn't find any scheduled event in your Family Calendar to attach a **${offsetMins}-minute** reminder to yet. Please schedule an event first (for example, *"Schedule a doctor appointment tomorrow at 10 AM"*), and I'll set the reminder right away!`;
+          return { reply: reply3, text: reply3, actionsExecuted, sources: ["Family Calendar", "Important Reminders"], handled: true };
+        }
+        const evTitle = (targetEv.title || "Calendar Event").replace(/\[DEMO\]\s*/g, "");
+        const evTime = targetEv.time || "10:00";
+        const computed = subtractMinutesFromDateTime(targetEv.date, evTime, offsetMins);
+        const offsetLabel = offsetMins >= 1440 ? `${Math.round(offsetMins / 1440)} day(s)` : offsetMins >= 60 && offsetMins % 60 === 0 ? `${offsetMins / 60} hour(s)` : `${offsetMins} minutes`;
+        const dateTimeStr2 = `${computed.date} ${computed.time}`;
+        const assignedTo2 = entities.person || user.name || "Family";
+        const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+        targetEv.reminder = true;
+        targetEv.reminderMinutesBefore = offsetMins;
+        targetEv.history = targetEv.history || [];
+        targetEv.history.push({
+          action: "updated",
+          byName: user.name,
+          byRole: user.role,
+          timestamp: nowIso,
+          details: `Set reminder ${offsetLabel} before event (${computed.displayTime})`
+        });
+        if (targetEv.id) {
+          await dbMethods.updateFamilyData("events", targetEv.id, {
+            reminder: true,
+            reminderMinutesBefore: offsetMins,
+            history: targetEv.history,
+            lastModifiedByName: user.name,
+            lastModifiedByRole: user.role,
+            lastModifiedAt: nowIso,
+            family_id: user.familyId
+          }, token);
+        }
+        const remPayload = {
+          title: `Reminder (${offsetLabel} before): ${evTitle}`,
+          category: "Event Reminder",
+          priority: "High",
+          date_time: dateTimeStr2,
+          dateTime: dateTimeStr2,
+          completed: false,
+          eventId: targetEv.id,
+          offsetMinutes: offsetMins,
+          assigned_member_name: assignedTo2,
+          assignedMemberName: assignedTo2,
+          family_id: user.familyId
+        };
+        const savedRem = await dbMethods.insertFamilyData("reminders", remPayload, token);
+        const toAddRem = { ...remPayload, ...savedRem || {} };
+        if (!reminders.some((r) => r.id === toAddRem.id)) {
+          reminders.unshift(toAddRem);
+        }
+        actionsExecuted.push({
+          type: "add_reminder",
+          title: remPayload.title,
+          detail: `Alert at ${computed.date} ${computed.displayTime} (${offsetLabel} before ${evTitle})`,
+          status: "success"
+        });
+        const formattedEvDate = formatDateHuman(targetEv.date);
+        const reply2 = `\u{1F514} **Event Reminder Set**: You will be reminded **${offsetLabel} before "${evTitle}"**.
+
+\u2022 **Event**: ${evTitle} on **${formattedEvDate}** (${targetEv.date}) at **${formatTime12Hour(evTime)}**
+\u2022 **Reminder Alert**: **${computed.date} at ${computed.displayTime}** (${computed.time})
+\u2022 **Synced**: Saved to your Reminders & Family Calendar across all family accounts.`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Family Calendar", "Important Reminders"], handled: true };
+      }
       const taskTitle = entities.taskTitle || "Household Reminder";
       const targetDate = entities.date || getKolkataDateString(0);
       const targetTime = entities.time || "18:00";
@@ -5075,7 +5390,7 @@ var authenticateUser = async (req, res, next) => {
   }
 };
 var fetchFamilyData = async (table, familyId, token, queryParams = "") => {
-  if (!SUPABASE_URL || token === "demo-token" || token === SUPABASE_ANON_KEY) return [];
+  if (!SUPABASE_URL || token === "demo-token" || token === SUPABASE_ANON_KEY || token.startsWith("hb-sess-")) return [];
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(familyId)) return [];
   const safeFamilyId = familyId;
@@ -5233,13 +5548,30 @@ var updateFamilyData = async (table, id, payload, token) => {
   await syncFromCloudStore(true, true);
   const cleanPayload = sanitizePayloadForPostgres(payload);
   const normTable = normalizeTableName(table);
-  const targetFamilyId = payload.family_id || payload.familyId || PRIMARY_HOUSEHOLD_ID;
-  const household = findHousehold(targetFamilyId);
-  if (household && household[normTable]) {
-    const arr = household[normTable];
-    const idx = arr.findIndex((x) => x.id === id);
-    if (idx >= 0) {
-      arr[idx] = { ...arr[idx], ...cleanPayload };
+  const targetFamilyId = payload.family_id || payload.familyId;
+  let updatedInHousehold = false;
+  if (targetFamilyId) {
+    const household = findHousehold(targetFamilyId);
+    if (household && household[normTable]) {
+      const arr = household[normTable];
+      const idx = arr.findIndex((x) => x.id === id);
+      if (idx >= 0) {
+        arr[idx] = { ...arr[idx], ...cleanPayload };
+        updatedInHousehold = true;
+      }
+    }
+  }
+  if (!updatedInHousehold) {
+    for (const h of serverHouseholdStore.values()) {
+      if (h[normTable]) {
+        const arr = h[normTable];
+        const idx = arr.findIndex((x) => x.id === id);
+        if (idx >= 0) {
+          arr[idx] = { ...arr[idx], ...cleanPayload };
+          updatedInHousehold = true;
+          break;
+        }
+      }
     }
   }
   if (table === "events") {
@@ -6314,7 +6646,8 @@ app.post("/api/ai/query", authenticateUser, async (req, res) => {
   const { query, conversationHistory = [], attachments = [], clientState } = req.body;
   const user = req.user;
   const token = req.authToken;
-  const isExplicitNonDemo = req.body?.isDemo === false;
+  const isUserDemo = Boolean(req.body?.isDemo) || user.familyId === "demo-family-kumar" || user.inviteCode === "HB-849201";
+  const isExplicitNonDemo = req.body?.isDemo === false || !isUserDemo;
   if (!query && (!attachments || attachments.length === 0)) {
     res.status(400).json({ error: "Query or attachments are required." });
     return;
@@ -6324,6 +6657,7 @@ app.post("/api/ai/query", authenticateUser, async (req, res) => {
       return v || void 0;
     };
     var gOrUndef = gOrUndef2;
+    await syncFromCloudStore(true, false);
     const normalizeClientEvents = (arr) => arr.map((e) => ({
       ...e,
       members_involved: e.members_involved || e.membersInvolved || ["Family"],
@@ -6392,7 +6726,7 @@ app.post("/api/ai/query", authenticateUser, async (req, res) => {
       upload_date: d.upload_date || d.uploadDate,
       summary_content: d.summary_content || d.summaryContent
     }));
-    if (!isExplicitNonDemo2 && clientState && typeof clientState === "object") {
+    if (!isExplicitNonDemo && clientState && typeof clientState === "object") {
       if (Array.isArray(clientState.events) && clientState.events.length > 0) {
         sharedFallbackEvents.splice(0, sharedFallbackEvents.length, ...normalizeClientEvents(clientState.events));
       }
@@ -6447,27 +6781,33 @@ app.post("/api/ai/query", authenticateUser, async (req, res) => {
       fetchFamilyData("family_memories", user.familyId, token, "order=year.desc,date.desc&limit=30")
     ]);
     const household = findHousehold(user.familyId, user.inviteCode);
-    const householdEvents = household?.events || [];
-    const mergedEvents = [...householdEvents || []];
-    (events || []).forEach((e) => {
-      if (!mergedEvents.some((me) => me.id === e.id)) {
-        mergedEvents.push(e);
+    const mergeUniqueById = (primary = [], secondary = []) => {
+      const seen = /* @__PURE__ */ new Set();
+      const out = [];
+      for (const item of [...primary, ...secondary]) {
+        if (!item) continue;
+        const key = item.id ? String(item.id) : JSON.stringify(item);
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(item);
+        }
       }
-    });
-    const isUserDemo = Boolean(req.body?.isDemo) || user.familyId === "demo-family-kumar" || user.inviteCode === "HB-849201";
-    const isExplicitNonDemo2 = req.body?.isDemo === false || !isUserDemo;
-    const rawEvents = isExplicitNonDemo2 ? Array.isArray(clientState?.events) ? normalizeClientEvents(clientState.events) : mergedEvents : mergedEvents.length > 0 ? mergedEvents : isUserDemo ? sharedFallbackEvents : [];
+      return out;
+    };
+    const householdEvents = normalizeClientEvents(household?.events || []);
+    const mergedEvents = mergeUniqueById(householdEvents, events || []);
+    const rawEvents = isExplicitNonDemo ? mergedEvents : mergedEvents.length > 0 ? mergedEvents : isUserDemo ? sharedFallbackEvents : [];
     const effectiveEvents = rawEvents.filter(
       (e) => !e.isPersonal || e.userId === user.id || e.createdByName === user.name
     );
-    const effectiveGroceries = isExplicitNonDemo2 ? Array.isArray(clientState?.groceries) ? normalizeClientGroceries(clientState.groceries) : groceries || [] : groceries && groceries.length > 0 ? groceries : isUserDemo ? sharedFallbackGroceries : [];
-    const effectiveBills = isExplicitNonDemo2 ? Array.isArray(clientState?.bills) ? normalizeClientBills(clientState.bills) : bills || [] : bills && bills.length > 0 ? bills : isUserDemo ? sharedFallbackBills : [];
-    const effectiveDocuments = isExplicitNonDemo2 ? Array.isArray(clientState?.documents) ? normalizeClientDocuments(clientState.documents) : documents || [] : documents && documents.length > 0 ? documents : isUserDemo ? sharedFallbackDocuments : [];
-    const effectiveExpenses = isExplicitNonDemo2 ? Array.isArray(clientState?.expenses) ? normalizeClientExpenses(clientState.expenses) : expenses || [] : expenses && expenses.length > 0 ? expenses : isUserDemo ? sharedFallbackExpenses : [];
-    const effectiveReminders = isExplicitNonDemo2 ? Array.isArray(clientState?.reminders) ? normalizeClientReminders(clientState.reminders) : reminders || [] : reminders && reminders.length > 0 ? reminders : isUserDemo ? sharedFallbackReminders : [];
-    const effectiveMedicines = isExplicitNonDemo2 ? Array.isArray(clientState?.medicines) ? normalizeClientMedicines(clientState.medicines) : medicines || [] : medicines && medicines.length > 0 ? medicines : isUserDemo ? sharedFallbackMedicines : [];
-    const effectiveMedicineLogs = isExplicitNonDemo2 ? Array.isArray(clientState?.medicineLogs) ? normalizeClientMedicineLogs(clientState.medicineLogs) : medicineLogs || [] : medicineLogs && medicineLogs.length > 0 ? medicineLogs : isUserDemo ? sharedFallbackMedicineLogs : [];
-    const effectiveKnowledge = isExplicitNonDemo2 ? Array.isArray(clientState?.knowledgeList) ? normalizeClientKnowledge(clientState.knowledgeList) : knowledgeList || [] : knowledgeList && knowledgeList.length > 0 ? knowledgeList : isUserDemo ? sharedFallbackKnowledge : [];
+    const effectiveGroceries = isExplicitNonDemo ? normalizeClientGroceries(mergeUniqueById(household?.groceries || [], groceries || [])) : groceries && groceries.length > 0 ? groceries : isUserDemo ? sharedFallbackGroceries : [];
+    const effectiveBills = isExplicitNonDemo ? normalizeClientBills(mergeUniqueById(household?.bills || [], bills || [])) : bills && bills.length > 0 ? bills : isUserDemo ? sharedFallbackBills : [];
+    const effectiveDocuments = isExplicitNonDemo ? normalizeClientDocuments(mergeUniqueById(household?.documents || [], documents || [])) : documents && documents.length > 0 ? documents : isUserDemo ? sharedFallbackDocuments : [];
+    const effectiveExpenses = isExplicitNonDemo ? normalizeClientExpenses(mergeUniqueById(household?.expenses || [], expenses || [])) : expenses && expenses.length > 0 ? expenses : isUserDemo ? sharedFallbackExpenses : [];
+    const effectiveReminders = isExplicitNonDemo ? normalizeClientReminders(mergeUniqueById(household?.reminders || [], reminders || [])) : reminders && reminders.length > 0 ? reminders : isUserDemo ? sharedFallbackReminders : [];
+    const effectiveMedicines = isExplicitNonDemo ? normalizeClientMedicines(mergeUniqueById(household?.medicines || [], medicines || [])) : medicines && medicines.length > 0 ? medicines : isUserDemo ? sharedFallbackMedicines : [];
+    const effectiveMedicineLogs = isExplicitNonDemo ? Array.isArray(clientState?.medicineLogs) ? normalizeClientMedicineLogs(clientState.medicineLogs) : medicineLogs || [] : medicineLogs && medicineLogs.length > 0 ? medicineLogs : isUserDemo ? sharedFallbackMedicineLogs : [];
+    const effectiveKnowledge = isExplicitNonDemo ? normalizeClientKnowledge(mergeUniqueById(household?.knowledgeList || [], knowledgeList || [])) : knowledgeList && knowledgeList.length > 0 ? knowledgeList : isUserDemo ? sharedFallbackKnowledge : [];
     const groundingSources = [];
     let familyContext = `=== AUTHORIZED FAMILY DATA FOR FAMILY ID: ${user.familyId} (Active User: ${user.name}, Role: ${user.role}) ===
 `;
@@ -6651,6 +6991,7 @@ ${familyContext}`;
           (e) => !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );
         const allActions = [...actionsExecuted, ...pendingResult.actionsExecuted];
+        res.setHeader("Cache-Control", "no-store");
         res.json({
           reply: pendingResult.reply,
           text: pendingResult.text,
@@ -6659,15 +7000,15 @@ ${familyContext}`;
           actions: allActions,
           actionsExecuted: allActions,
           processingTimeMs: Date.now() - startTime,
-          allEvents: liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents,
-          allExpenses: updatedHousehold?.expenses || effectiveExpenses,
-          allGroceries: updatedHousehold?.groceries || effectiveGroceries,
-          allBills: updatedHousehold?.bills || effectiveBills,
-          allReminders: updatedHousehold?.reminders || effectiveReminders,
-          allMedicines: updatedHousehold?.medicines || effectiveMedicines,
+          allEvents: isExplicitNonDemo ? liveHouseholdEvents : liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents,
+          allExpenses: isExplicitNonDemo ? updatedHousehold?.expenses || [] : updatedHousehold?.expenses || effectiveExpenses,
+          allGroceries: isExplicitNonDemo ? updatedHousehold?.groceries || [] : updatedHousehold?.groceries || effectiveGroceries,
+          allBills: isExplicitNonDemo ? updatedHousehold?.bills || [] : updatedHousehold?.bills || effectiveBills,
+          allReminders: isExplicitNonDemo ? updatedHousehold?.reminders || [] : updatedHousehold?.reminders || effectiveReminders,
+          allMedicines: isExplicitNonDemo ? updatedHousehold?.medicines || [] : updatedHousehold?.medicines || effectiveMedicines,
           allMedicineLogs: effectiveMedicineLogs,
-          allKnowledge: effectiveKnowledge,
-          allDocuments: updatedHousehold?.documents || effectiveDocuments
+          allKnowledge: isExplicitNonDemo ? updatedHousehold?.knowledgeList || [] : effectiveKnowledge,
+          allDocuments: isExplicitNonDemo ? updatedHousehold?.documents || [] : updatedHousehold?.documents || effectiveDocuments
         });
         return;
       }
@@ -6707,6 +7048,7 @@ ${familyContext}`;
           (e) => !e.isPersonal || e.userId === user.id || e.createdByName === user.name
         );
         const allActions = [...actionsExecuted, ...cognitiveResult.actionsExecuted];
+        res.setHeader("Cache-Control", "no-store");
         res.json({
           reply: cognitiveResult.reply,
           text: cognitiveResult.text,
@@ -6715,15 +7057,15 @@ ${familyContext}`;
           actions: allActions,
           actionsExecuted: allActions,
           processingTimeMs: Date.now() - startTime,
-          allEvents: liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents,
-          allExpenses: updatedHousehold?.expenses || effectiveExpenses,
-          allGroceries: updatedHousehold?.groceries || effectiveGroceries,
-          allBills: updatedHousehold?.bills || effectiveBills,
-          allReminders: updatedHousehold?.reminders || effectiveReminders,
-          allMedicines: updatedHousehold?.medicines || effectiveMedicines,
+          allEvents: isExplicitNonDemo ? liveHouseholdEvents : liveHouseholdEvents.length > 0 ? liveHouseholdEvents : effectiveEvents,
+          allExpenses: isExplicitNonDemo ? updatedHousehold?.expenses || [] : updatedHousehold?.expenses || effectiveExpenses,
+          allGroceries: isExplicitNonDemo ? updatedHousehold?.groceries || [] : updatedHousehold?.groceries || effectiveGroceries,
+          allBills: isExplicitNonDemo ? updatedHousehold?.bills || [] : updatedHousehold?.bills || effectiveBills,
+          allReminders: isExplicitNonDemo ? updatedHousehold?.reminders || [] : updatedHousehold?.reminders || effectiveReminders,
+          allMedicines: isExplicitNonDemo ? updatedHousehold?.medicines || [] : updatedHousehold?.medicines || effectiveMedicines,
           allMedicineLogs: effectiveMedicineLogs,
-          allKnowledge: effectiveKnowledge,
-          allDocuments: updatedHousehold?.documents || effectiveDocuments
+          allKnowledge: isExplicitNonDemo ? updatedHousehold?.knowledgeList || [] : effectiveKnowledge,
+          allDocuments: isExplicitNonDemo ? updatedHousehold?.documents || [] : updatedHousehold?.documents || effectiveDocuments
         });
         return;
       }
