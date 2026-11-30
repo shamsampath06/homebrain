@@ -7084,8 +7084,28 @@ app.post("/api/auth/google", async (req, res) => {
 });
 app.get("/api/auth/me", authenticateUser, async (req, res) => {
   const user = req.user;
+  const incomingToken = req.authToken || "";
+  let upgradedTokens = {};
+  if (isSupabaseBackendReady() && incomingToken.startsWith("hb-sess-") && user.email) {
+    try {
+      const upgraded = await authenticateOrProvisionSupabaseUser({
+        email: user.email,
+        name: user.name,
+        mode: "login",
+        isGoogle: true
+      });
+      upgradedTokens = {
+        token: upgraded.accessToken,
+        access_token: upgraded.accessToken,
+        refresh_token: upgraded.refreshToken
+      };
+    } catch (err) {
+      console.warn("Legacy session JWT upgrade notice:", err);
+    }
+  }
   res.json({
     success: true,
+    ...upgradedTokens,
     user: {
       id: user.id,
       name: user.name,
@@ -7300,18 +7320,20 @@ app.post("/api/family/item", authenticateUser, async (req, res) => {
         return;
       }
     }
-    if (["reminders", "expenses", "documents"].includes(normTable) && item.id) {
-      const existingItem = await getRowByIdDb(table, safeFamilyId, String(item.id));
-      if (existingItem?.isPersonal && existingItem.userId !== user.id && existingItem.createdByName !== user.name) {
-        res.status(403).json({ error: "Unauthorized: Cannot modify a private personal item belonging to another family member." });
-        return;
-      }
-      if (existingItem) {
+    if (item.id) {
+      const existingRow = await getRowByIdDb(table, safeFamilyId, String(item.id));
+      if (existingRow) {
+        if (["reminders", "expenses", "documents"].includes(normTable) && existingRow.isPersonal && existingRow.userId !== user.id && existingRow.createdByName !== user.name) {
+          res.status(403).json({ error: "Unauthorized: Cannot modify a private personal item belonging to another family member." });
+          return;
+        }
         const saved2 = await patchTableRowDb(table, safeFamilyId, String(item.id), item);
         res.setHeader("Cache-Control", "no-store");
         res.json({ success: true, item: saved2 });
         return;
       }
+    }
+    if (["reminders", "expenses", "documents"].includes(normTable)) {
       item.userId = item.userId || user.id;
       item.createdByName = item.createdByName || user.name;
     }

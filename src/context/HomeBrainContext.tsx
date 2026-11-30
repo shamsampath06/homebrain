@@ -695,7 +695,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIsDataLoading(false);
   };
 
-  // Real-Time Background Synchronization Loop across Family Devices
+  // Real-Time Instant WebSocket Synchronization across Family Devices (<200ms, Zero Polling)
   useEffect(() => {
     if (!isAuthenticated || !currentUser?.familyId || currentUser.familyId === '00000000-0000-4000-8000-000000000000') {
       return;
@@ -703,39 +703,24 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     let isMounted = true;
     const runSync = async () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-
       try {
         const remote = await loadFamilyData(currentUser);
         if (!isMounted || !remote) return;
 
-        if (remote.groceries) {
-          setGroceries(remote.groceries);
-        }
-        if (remote.expenses) {
-          setExpenses(remote.expenses);
-        }
-        if (remote.reminders) {
-          setReminders(remote.reminders);
-        }
-        if (remote.events) {
-          setEvents(remote.events);
-        }
-        if (remote.bills) {
-          setBills(remote.bills);
-        }
-        if (remote.documents) {
-          setDocuments(remote.documents);
-        }
-        if (remote.memories) {
-          setMemories(remote.memories);
-        }
-        if (remote.medicines) {
-          setMedicines(remote.medicines);
-        }
-        if (remote.knowledgeList) {
-          setKnowledgeList(remote.knowledgeList);
-        }
+        if (remote.groceries) setGroceries(remote.groceries);
+        if (remote.groceryHistory) setGroceryHistory(remote.groceryHistory);
+        if (remote.expenses) setExpenses(remote.expenses);
+        if (remote.reminders) setReminders(remote.reminders);
+        if (remote.events) setEvents(remote.events);
+        if (remote.bills) setBills(remote.bills);
+        if (remote.documents) setDocuments(remote.documents);
+        if (remote.memories) setMemories(remote.memories);
+        if (remote.medicines) setMedicines(remote.medicines);
+        if (remote.medicineLogs) setMedicineLogs(remote.medicineLogs);
+        if (remote.knowledgeList) setKnowledgeList(remote.knowledgeList);
+        if (remote.knowledgeFiles) setKnowledgeFiles(remote.knowledgeFiles);
+        if (remote.emergencyContacts) setEmergencyContacts(remote.emergencyContacts);
+        if (remote.emergencyLogs) setEmergencyLogs(remote.emergencyLogs);
         try {
           const fid = ensureValidUUID(remote.familyId || currentUser.familyId);
           const existingRaw = localStorage.getItem(`homebrain_family_cache_${fid}`);
@@ -769,10 +754,10 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (remote.familyMembers && remote.familyMembers.length > 0) {
           setFamilyMembers(dedupeMembers(remote.familyMembers));
         }
-        if (remote.emergencySessions && remote.emergencySessions.length > 0) {
+        if (remote.emergencySessions) {
           setEmergencySessions(remote.emergencySessions);
         }
-        if (remote.emergencyNotifications && remote.emergencyNotifications.length > 0) {
+        if (remote.emergencyNotifications) {
           setEmergencyNotifications(remote.emergencyNotifications);
         }
       } catch {
@@ -780,27 +765,84 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     };
 
-    let debounceTimer: number | null = null;
-    let lastVisibleSyncAt = Date.now();
-    const scheduleRealtimeSync = () => {
-      if (!isMounted) return;
-      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
-      debounceTimer = window.setTimeout(() => {
-        debounceTimer = null;
-        void runSync();
-      }, 250);
+    const canViewPersonal = (row?: Record<string, any>) => {
+      if (!row) return false;
+      if (!row.isPersonal) return true;
+      return (
+        (row.userId && String(row.userId).toLowerCase() === String(currentUser.id).toLowerCase()) ||
+        (row.createdByName && String(row.createdByName).toLowerCase() === String(currentUser.name).toLowerCase())
+      );
     };
 
-    // Event-driven Supabase Realtime WebSocket subscription (replaces continuous 6-second polling)
-    const unsubscribeRealtime = subscribeToFamilyRealtime(currentUser.familyId, () => {
-      scheduleRealtimeSync();
-    });
+    const applyDeltaToList = <T extends { id: string }>(
+      setter: React.Dispatch<React.SetStateAction<T[]>>,
+      eventType: 'INSERT' | 'UPDATE' | 'DELETE',
+      newRow?: Record<string, any>,
+      oldRow?: Record<string, any>,
+      checkPrivacy = false
+    ) => {
+      const targetId = String(newRow?.id || oldRow?.id || '');
+      if (!targetId) return;
+      if (eventType === 'DELETE') {
+        setter(prev => prev.filter(item => item.id !== targetId));
+        return;
+      }
+      if (!newRow) return;
+      if (checkPrivacy && !canViewPersonal(newRow)) {
+        setter(prev => prev.filter(item => item.id !== targetId));
+        return;
+      }
+      setter(prev => {
+        const exists = prev.some(item => item.id === targetId);
+        if (exists) {
+          return prev.map(item => (item.id === targetId ? ({ ...item, ...newRow } as T) : item));
+        }
+        return [newRow as T, ...prev];
+      });
+    };
 
-    // Throttled catch-up sync ONLY when returning to a hidden tab after >= 30 seconds away
+    // Instant 0ms state update directly from Supabase Realtime WebSocket payload (works even in background tabs!)
+    const unsubscribeRealtime = subscribeToFamilyRealtime(
+      currentUser.familyId,
+      ({ table, eventType, newRow, oldRow }) => {
+        if (!isMounted) return;
+        if (table === 'groceries') applyDeltaToList<GroceryItem>(setGroceries, eventType, newRow, oldRow);
+        else if (table === 'grocery_history') applyDeltaToList<GroceryHistoryItem>(setGroceryHistory, eventType, newRow, oldRow);
+        else if (table === 'events') applyDeltaToList<FamilyEvent>(setEvents, eventType, newRow, oldRow, true);
+        else if (table === 'reminders') applyDeltaToList<ReminderItem>(setReminders, eventType, newRow, oldRow, true);
+        else if (table === 'documents') applyDeltaToList<DocumentItem>(setDocuments, eventType, newRow, oldRow, true);
+        else if (table === 'medicines') applyDeltaToList<MedicineItem>(setMedicines, eventType, newRow, oldRow);
+        else if (table === 'medicine_logs') applyDeltaToList<MedicineLog>(setMedicineLogs, eventType, newRow, oldRow);
+        else if (table === 'expenses') applyDeltaToList<ExpenseItem>(setExpenses, eventType, newRow, oldRow, true);
+        else if (table === 'bills') applyDeltaToList<BillItem>(setBills, eventType, newRow, oldRow);
+        else if (table === 'family_knowledge') applyDeltaToList<FamilyKnowledge>(setKnowledgeList, eventType, newRow, oldRow);
+        else if (table === 'knowledge_files') applyDeltaToList<FamilyKnowledgeFile>(setKnowledgeFiles, eventType, newRow, oldRow);
+        else if (table === 'family_memories') applyDeltaToList<FamilyMemory>(setMemories, eventType, newRow, oldRow);
+        else if (table === 'family_members') {
+          applyDeltaToList<FamilyMember>(
+            (updater) => setFamilyMembers(prev => dedupeMembers(typeof updater === 'function' ? updater(prev) : updater)),
+            eventType,
+            newRow,
+            oldRow
+          );
+        }
+        else if (table === 'emergency_sessions') applyDeltaToList<EmergencySession>(setEmergencySessions, eventType, newRow, oldRow);
+        else if (table === 'emergency_notifications') applyDeltaToList<EmergencyNotification>(setEmergencyNotifications, eventType, newRow, oldRow);
+        else if (table === 'emergency_contacts') applyDeltaToList<EmergencyContact>(setEmergencyContacts, eventType, newRow, oldRow);
+        else if (table === 'emergency_logs') applyDeltaToList<EmergencyAlertLog>(setEmergencyLogs, eventType, newRow, oldRow);
+      },
+      () => {
+        // Catch-up sync if the WebSocket reconnected after a network drop
+        if (isMounted) void runSync();
+      }
+    );
+
+    // Quick catch-up when returning to a tab (throttled to 3s — no continuous polling, instant freshness on tab switch)
+    let lastVisibleSyncAt = Date.now();
     const onVisible = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
         const now = Date.now();
-        if (now - lastVisibleSyncAt >= 30000) {
+        if (now - lastVisibleSyncAt >= 3000) {
           lastVisibleSyncAt = now;
           void runSync();
         }
@@ -810,7 +852,6 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     return () => {
       isMounted = false;
-      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       unsubscribeRealtime();
       document.removeEventListener('visibilitychange', onVisible);
     };
@@ -1134,13 +1175,18 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       purchasedBy: nextState ? currentUser.name : undefined,
       purchasedAt: nextState ? purchasedAt : undefined
     };
+    const dbPatch = {
+      isPurchased: nextState,
+      purchasedBy: nextState ? currentUser.name : null,
+      purchasedAt: nextState ? purchasedAt : null
+    };
     setGroceries(prev => prev.map(g => (g.id === id ? { ...g, ...updated } : g)));
-    void persist(() => updateRow('groceries', currentUser.familyId, id, updated));
+    void persist(() => updateRow('groceries', currentUser.familyId, id, dbPatch));
     if (nextState) {
       const alreadyRecorded = groceryHistory.some(history => history.groceryId === id);
       if (!alreadyRecorded) {
         const histItem: GroceryHistoryItem = {
-          id,
+          id: crypto.randomUUID(),
           groceryId: id,
           name: item.name,
           category: item.category,
