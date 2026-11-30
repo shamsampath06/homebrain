@@ -1931,10 +1931,14 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             uploadDate: d.upload_date || d.uploadDate || new Date().toISOString().split('T')[0],
             uploaderName: d.uploader_name || d.uploaderName || currentUser.name,
             description: d.description || '',
+            expiryDate: d.expiry_date || d.expiryDate || undefined,
+            isPersonal: Boolean(d.is_personal ?? d.isPersonal),
+            userId: d.user_id || d.userId,
+            createdByName: d.created_by_name || d.createdByName,
             summaryContent: (() => {
               const raw = d.summary_content || d.summaryContent;
               if (!raw) return undefined;
-              const printable = raw.match(/[a-zA-Z0-9\s.,;:!?'"()-]/g) || [];
+              const printable = raw.match(/[a-zA-Z0-9\s.,;:!?'"()₹$€£@#%&+=\/-]/g) || [];
               if (raw.length > 20 && (printable.length / raw.length) < 0.65) {
                 return `Verified official ${d.category || 'Family'} record: ${d.title || 'Document'}.`;
               }

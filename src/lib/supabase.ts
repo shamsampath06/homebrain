@@ -1540,3 +1540,79 @@ export const deletePrivateFile = async (bucket: string, path: string): Promise<v
     console.warn(`Private file deletion notice (${response.status}): ${body || response.statusText}`);
   }
 };
+
+/**
+ * Forces a real native browser download (works reliably in Chrome/Edge/Safari without
+ * cross-origin `<a download>` blocking) by fetching the exact file bytes as a same-origin Blob.
+ */
+export const downloadPrivateDocument = async (doc: {
+  title: string;
+  fileType?: string;
+  storagePath?: string;
+  fileUrl?: string;
+}): Promise<void> => {
+  const extFromPath = doc.storagePath ? doc.storagePath.split('.').pop()?.toLowerCase() : '';
+  const extFromType = (doc.fileType || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ext = (extFromType && extFromType !== 'file' && extFromType !== 'doc')
+    ? extFromType
+    : (extFromPath && extFromPath.length <= 5 ? extFromPath : 'pdf');
+  const cleanBase = (doc.title || 'HomeBrain_Document')
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const hasExt = new RegExp(`\\.${ext}$`, 'i').test(cleanBase);
+  const downloadFileName = hasExt ? cleanBase : `${cleanBase}.${ext}`;
+
+  const triggerBlobDownload = (blob: Blob) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = downloadFileName;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+  };
+
+  // 1. Data URL (legacy local fallback documents) -> convert to Blob directly
+  if (doc.fileUrl && doc.fileUrl.startsWith('data:')) {
+    const res = await fetch(doc.fileUrl);
+    const blob = await res.blob();
+    triggerBlobDownload(blob);
+    return;
+  }
+
+  // 2. Same-origin authenticated backend proxy (100% immune to Chrome cross-origin download restrictions & CORS)
+  const token = getAccessToken();
+  if (doc.storagePath && token) {
+    const proxyUrl = `/api/documents/download?storagePath=${encodeURIComponent(doc.storagePath)}&fileName=${encodeURIComponent(downloadFileName)}`;
+    let res = await fetch(proxyUrl, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (res.status === 401 && await refreshSession()) {
+      res = await fetch(proxyUrl, {
+        headers: { Authorization: `Bearer ${getAccessToken()}` }
+      });
+    }
+    if (res.ok) {
+      const blob = await res.blob();
+      triggerBlobDownload(blob);
+      return;
+    }
+  }
+
+  // 3. Fallback: fetch Supabase Signed URL as Blob and trigger native Chrome download
+  const targetUrl = doc.storagePath
+    ? await createPrivateFileUrl('documents', doc.storagePath)
+    : doc.fileUrl;
+  if (!targetUrl) {
+    throw new Error('This document file is not available in cloud storage. Please re-upload it.');
+  }
+  const signedRes = await fetch(targetUrl);
+  if (!signedRes.ok) {
+    throw new Error(`Could not download document (${signedRes.status}).`);
+  }
+  const blob = await signedRes.blob();
+  triggerBlobDownload(blob);
+};

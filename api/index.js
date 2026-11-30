@@ -846,7 +846,7 @@ function classifyIntentAndExtractEntities(rawQuery) {
     intentName = "get_grocery_list";
     return { operation, module, intentName, entities, confidence: 0.9, rawQuery, normalizedQuery: clean };
   }
-  const isDocumentBillLookup = (/\b(?:find|search|locate|open|view|download|summarize|summarise|summary|read|uploaded|in\s+(?:my\s+|the\s+)?vault|document|pdf|certificate|receipt\s+file)\b/i.test(clean) || /\b(?:on|in|from)\s+(?:my\s+|our\s+|the\s+)?(?:uploaded\s+)?[a-z\s]*bill\b/i.test(clean) || /\bwhat\s+is\s+(?:its|the)\s+(?:due\s+date|total\s+amount)\b/i.test(clean)) && !/\b(?:paid|payed|mark\s+.*\s+paid|add\s+a?\s*bill|record\s+a?\s*bill|pending\s+bills|unpaid\s+bills)\b/i.test(clean);
+  const isDocumentBillLookup = (/\b(?:find|fetch|retrieve|give|send|pull|search|locate|open|view|download|summarize|summarise|summary|read|uploaded|in\s+(?:my\s+|the\s+)?vault|document|pdf|certificate|receipt\s+file)\b/i.test(clean) || /\b(?:on|in|from)\s+(?:my\s+|our\s+|the\s+)?(?:uploaded\s+)?[a-z\s]*bill\b/i.test(clean) || /\bwhat\s+is\s+(?:its|the)\s+(?:due\s+date|total\s+amount)\b/i.test(clean)) && !/\b(?:paid|payed|mark\s+.*\s+paid|add\s+a?\s*bill|record\s+a?\s*bill|pending\s+bills|unpaid\s+bills)\b/i.test(clean);
   const isFinanceTopic = !isDocumentBillLookup && (/\b(?:bill|bills|billl|electricity\s*bill|eb\s*bill|water\s*bill|internet\s*bill|wifi\s*bill|mobile\s*bill|house\s*bill|rent\s*bill|insurance\s*premium|school\s*fee|expense|expenses|petrol|fuel|salary|budget|income|spend|spent|spending|spendings|transaction|transactions|ledger|paid|payed|eletric|electic|eb\b)\b|₹/i.test(clean) && !/\b(?:remind\s+me|set\s+a\s+reminder|add\s+a\s+reminder|electricity\s+bill\s+reminder|meter\s+reading)\b/i.test(clean) || /^(?:add|spent|record|paid|payed|log)\s+(?:₹|rs\.?|inr\s*)?\s*\d+(?:[.,]\d+)?\s*(?:for|on|towards)?\s+/i.test(clean) || /\b(?:water|electricity|eletric|electic|eb|internet|gas|maintenance|house|rent)\s+billl?s?\s+(?:is\s+)?paid\b/i.test(clean) || /\bi\s+paid\b/i.test(clean) || /(?:i\s+)?(?:need\s+to|have\s+to|got\s+to|must|due\s+to)\s+pay\b/i.test(clean) || /\b(?:pending|unpaid)\s+bills?\b/i.test(clean) || /\b(?:recent\s+transactions|household\s+transactions|transaction\s+history)\b/i.test(clean) || /\b(?:how\s+much\s+(?:have\s+we|did\s+we|has\s+my\s+family|have\s+i|did\s+i|has\s+the\s+family)\s+(?:spent|spend)|total\s+spent|total\s+spending|total\s+expenses?|spending\s+in|spent\s+in)\b/i.test(clean) || clean.includes("eb bill paid nu mark pannunga") || clean.includes("en pending bills enna") || clean.includes("intha expense add pannunga"));
   if (isFinanceTopic) {
     module = "finance";
@@ -1359,10 +1359,69 @@ async function processIntelligentAction(rawQuery, contextData, dbMethods) {
             createdAt: Date.now()
           };
         }
+      } else if (/already\s+exists\s+in\s+your\s+document\s+vault/i.test(lastAssistantMsg.text)) {
+        const persistedMeta = dbMethods.loadPendingDocReplace ? await dbMethods.loadPendingDocReplace() : null;
+        if (persistedMeta && persistedMeta.existingId) {
+          pendingAction = {
+            id: "recovered_doc_replace_from_storage",
+            sessionKey,
+            type: "document_replace_confirm",
+            data: persistedMeta,
+            createdAt: Date.now()
+          };
+        }
       }
     }
   }
   if (pendingAction) {
+    if (pendingAction.type === "document_replace_confirm") {
+      const isConfirmed = /^(?:yes|yep|yeah|sure|ok|okay|confirm|replace(?:\s+it)?|go\s+ahead|proceed|do\s+it)$/i.test(clean) || clean.includes("yes") && !clean.includes("no") || clean.includes("replace") && !clean.includes("not") && !clean.includes("no");
+      const isCancelled = /^(?:no|nope|cancel|abort|keep(?:\s+it)?|stop|don'?t)$/i.test(clean) || clean.includes("cancel") || clean.includes("no") && !clean.includes("yes");
+      const meta = pendingAction.data || {};
+      const docTitle = String(meta.title || meta.existingTitle || "Document").replace(/^\[demo\]\s*/i, "");
+      if (isConfirmed) {
+        clearPendingAction(sessionKey);
+        if (dbMethods.clearPendingDocReplace) await dbMethods.clearPendingDocReplace();
+        if (meta.existingStoragePath && meta.storagePath && meta.existingStoragePath !== meta.storagePath && dbMethods.deleteStorageObject) {
+          await dbMethods.deleteStorageObject(meta.existingStoragePath);
+        }
+        const updatePayload = {
+          title: docTitle,
+          category: meta.category || "General",
+          fileType: meta.fileType || "PDF",
+          fileSize: meta.fileSize || "0.5 MB",
+          fileUrl: meta.fileUrl || "",
+          storagePath: meta.storagePath || "",
+          uploadDate: meta.uploadDate || getKolkataDateString(0),
+          uploaderName: meta.uploaderName || user.name || "Family",
+          description: meta.description || `Replaced via HomeBrain AI on ${getKolkataDateString(0)}`,
+          summaryContent: meta.summaryContent || `Verified ${meta.category || "General"} record: ${docTitle}`
+        };
+        if (meta.existingId) {
+          await dbMethods.updateFamilyData("documents", meta.existingId, updatePayload, token);
+          const idx = documents.findIndex((d) => d.id === meta.existingId);
+          if (idx >= 0) documents[idx] = { ...documents[idx], ...updatePayload };
+        }
+        actionsExecuted.push({
+          type: "save_document",
+          title: docTitle,
+          detail: `Replaced existing file in Document Vault (${updatePayload.category})`,
+          status: "success"
+        });
+        const reply = `\u2705 **Document Replaced**: **${docTitle}** has been updated with your new file in your **Document Vault**.
+
+\u{1F4C4} **Retrieved Document: ${docTitle}**`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      } else if (isCancelled) {
+        clearPendingAction(sessionKey);
+        if (dbMethods.clearPendingDocReplace) await dbMethods.clearPendingDocReplace();
+        if (meta.storagePath && meta.storagePath !== meta.existingStoragePath && dbMethods.deleteStorageObject) {
+          await dbMethods.deleteStorageObject(meta.storagePath);
+        }
+        const reply = `\u{1F44D} Cancelled. Your existing **${docTitle}** remains untouched in the Document Vault.`;
+        return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+    }
     if (pendingAction.type === "calendar_delete_confirm") {
       const isConfirmed = /^(?:yes|yep|sure|confirm|do\s+it|please\s+delete|ok)$/i.test(clean) || clean.includes("yes") && !clean.includes("no");
       const isCancelled = /^(?:no|cancel|abort|keep|stop|don'?t)$/i.test(clean) || clean.includes("no") || clean.includes("cancel");
@@ -1550,7 +1609,24 @@ async function processIntelligentAction(rawQuery, contextData, dbMethods) {
     }
   }
   const classification = classifyIntentAndExtractEntities(rawQuery);
-  const { operation, module, entities } = classification;
+  let { operation, module, entities } = classification;
+  const isPureAttachmentRead = Boolean(
+    attachments && attachments.length > 0 && /^(?:what|who|where|when|why|how|summarize|summarise|read|explain|check|extract|analyze|analyse)\b/i.test((rawQuery || "").trim()) && !/\b(?:save|upload|store|add|keep|put|replace)\b/i.test(rawQuery || "")
+  );
+  if (attachments && attachments.length > 0 && !isPureAttachmentRead) {
+    module = "documents";
+    if (/\breplace\b/i.test(clean)) {
+      operation = "UPDATE";
+      classification.intentName = "replace_document";
+    } else {
+      operation = "CREATE";
+      classification.intentName = "upload_document";
+    }
+    const cleanedTitlePrompt = clean.replace(/^(?:please\s+)?(?:save|upload|store|add|keep|put|replace)\s+(?:this\s+|the\s+|my\s+)?(?:document\s+|file\s+|pdf\s+|image\s+)?(?:to\s+(?:the\s+)?vault\s+)?(?:as\s+(?:a\s+|an\s+|the\s+)?)?/i, "").replace(/\s+(?:to|in|into)\s+(?:the\s+|my\s+)?(?:document\s+)?vault$/i, "").trim();
+    if (cleanedTitlePrompt && !/^(?:this|it|file|document|doc|pdf|image|photo)$/i.test(cleanedTitlePrompt)) {
+      entities = { ...entities, itemName: cleanedTitlePrompt };
+    }
+  }
   if (module === "medicine") {
     if (operation === "CREATE") {
       const person = entities.person || user.name || "Father";
@@ -3935,23 +4011,122 @@ ${lines}`;
     }
   }
   if (module === "documents") {
-    if (operation === "CREATE") {
+    if (operation === "CREATE" || classification.intentName === "replace_document") {
       const firstAtt = attachments && attachments.length > 0 ? attachments[0] : null;
-      const rawTitle = entities.itemName || entities.docType || (firstAtt ? firstAtt.name.replace(/\.[^/.]+$/, "") : "Document");
+      const isExplicitReplace = classification.intentName === "replace_document" || /\breplace\b/i.test(clean);
+      const attBaseName = firstAtt?.name ? String(firstAtt.name).replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim() : "";
+      const rawTitle = entities.itemName && entities.itemName.trim() || (entities.docType && !attBaseName ? entities.docType : "") || attBaseName || entities.docType || "Document";
       const personPrefix = entities.person && !rawTitle.toLowerCase().includes(entities.person.toLowerCase()) ? `${entities.person} ` : "";
       let docTitle = `${personPrefix}${rawTitle}`.trim();
       docTitle = docTitle.charAt(0).toUpperCase() + docTitle.slice(1);
       let category = "General";
       const lowerT = docTitle.toLowerCase();
       if (/aadhaar|aadhar|pan|passport|voter|licen|id/i.test(lowerT)) category = "Identity";
-      else if (/bill|statement|tax|receipt|salary|bank/i.test(lowerT)) category = "Financial";
+      else if (/bill|statement|tax|receipt|salary|bank|invoice/i.test(lowerT)) category = "Financial";
       else if (/medical|prescription|report|hospital|doctor/i.test(lowerT)) category = "Medical";
       else if (/insurance|policy|agreement|deed|property/i.test(lowerT)) category = "Legal";
-      else if (/marksheet|degree|certificate|school|college/i.test(lowerT)) category = "Education";
-      const fileType = firstAtt?.mimeType ? (firstAtt.mimeType.split("/")[1] || "PDF").toUpperCase() : firstAtt?.name ? (firstAtt.name.split(".").pop() || "PDF").toUpperCase() : "PDF";
-      const fileSize = firstAtt?.base64 ? `${(Buffer.byteLength(firstAtt.base64, "base64") / 1024 / 1024).toFixed(2)} MB` : "0.5 MB";
-      const fileUrl = firstAtt?.url || (firstAtt?.base64 ? `data:${firstAtt.mimeType || "application/pdf"};base64,${firstAtt.base64}` : "");
-      const storagePath = firstAtt?.url || `${user.familyId}/vault/${Date.now()}-${docTitle.replace(/\s+/g, "_")}`;
+      else if (/marksheet|mark\s*sheet|degree|certificate|school|college/i.test(lowerT)) category = "Education";
+      const extFromName = firstAtt?.name && firstAtt.name.includes(".") ? firstAtt.name.split(".").pop().toUpperCase() : "";
+      const extFromMime = firstAtt?.mimeType ? (firstAtt.mimeType.split("/")[1] || "").toUpperCase().replace("JPEG", "JPG") : "";
+      const fileType = extFromName || extFromMime || "PDF";
+      const fileSize = firstAtt?.base64 ? `${Math.max(0.01, Buffer.byteLength(firstAtt.base64, "base64") / 1024 / 1024).toFixed(2)} MB` : "0.50 MB";
+      let storagePath = "";
+      let fileUrl = "";
+      let extractedSummary = "";
+      const safeFileName = (firstAtt?.name || `${docTitle}.${fileType.toLowerCase()}`).replace(/[^\w.-]+/g, "-").replace(/-+/g, "-").slice(0, 80);
+      if (firstAtt?.url && String(firstAtt.url).startsWith(`${user.familyId}/`)) {
+        storagePath = String(firstAtt.url);
+        fileUrl = `${(process.env.VITE_SUPABASE_URL || "").replace(/\/+$/, "")}/storage/v1/object/authenticated/documents/${storagePath}`;
+      }
+      if (firstAtt?.base64) {
+        const fileBuf = Buffer.from(String(firstAtt.base64), "base64");
+        const mimeType = firstAtt.mimeType || (fileType === "PDF" ? "application/pdf" : "application/octet-stream");
+        if (!storagePath && dbMethods.uploadDocumentBuffer) {
+          const targetPath = `${user.familyId}/vault/${crypto.randomUUID()}-${safeFileName}`;
+          const uploaded = await dbMethods.uploadDocumentBuffer(targetPath, fileBuf, mimeType);
+          storagePath = uploaded.storagePath;
+          fileUrl = uploaded.fileUrl;
+        }
+        if (dbMethods.extractTextFromBuffer) {
+          extractedSummary = await dbMethods.extractTextFromBuffer(fileBuf, mimeType, firstAtt.name || safeFileName);
+        }
+      }
+      const normForCompare = (s) => String(s || "").replace(/^\[demo\]\s*/i, "").toLowerCase().replace(/\.[^/.]+$/, "").replace(/[^a-z0-9]+/g, " ").trim();
+      const normNewTitle = normForCompare(docTitle);
+      const normNewAtt = normForCompare(attBaseName);
+      const existingDoc = documents.find((d) => {
+        const normExisting = normForCompare(d.title || "");
+        if (!normExisting) return false;
+        if (normExisting === normNewTitle || normNewAtt && normExisting === normNewAtt) return true;
+        if (normNewTitle.length >= 4 && (normExisting.includes(normNewTitle) || normNewTitle.includes(normExisting))) return true;
+        return false;
+      });
+      const finalSummary = extractedSummary || `Verified ${category} record: ${docTitle}`;
+      const uploadDate = getKolkataDateString(0);
+      if (existingDoc && !isExplicitReplace) {
+        const existingTitle = String(existingDoc.title || docTitle).replace(/^\[demo\]\s*/i, "");
+        const pendingMeta = {
+          existingId: existingDoc.id,
+          existingTitle,
+          existingStoragePath: existingDoc.storage_path || existingDoc.storagePath || "",
+          title: existingTitle,
+          category: existingDoc.category || category,
+          fileType,
+          fileSize,
+          storagePath,
+          fileUrl,
+          uploadDate,
+          uploaderName: user.name || "Family",
+          description: `Replaced via HomeBrain AI on ${uploadDate}`,
+          summaryContent: finalSummary
+        };
+        setPendingAction(sessionKey, {
+          id: crypto.randomUUID(),
+          sessionKey,
+          type: "document_replace_confirm",
+          data: pendingMeta,
+          createdAt: Date.now()
+        });
+        if (dbMethods.savePendingDocReplace) {
+          await dbMethods.savePendingDocReplace(pendingMeta);
+        }
+        const reply2 = `\u{1F4C4} **${existingTitle}** already exists in your Document Vault.
+
+Do you want to **replace** it with the new file (**${firstAtt?.name || docTitle}**)? Reply **Yes** to replace it, or **No** to keep the existing document.`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
+      if (existingDoc && isExplicitReplace) {
+        const existingTitle = String(existingDoc.title || docTitle).replace(/^\[demo\]\s*/i, "");
+        const oldStoragePath = existingDoc.storage_path || existingDoc.storagePath || "";
+        if (oldStoragePath && storagePath && oldStoragePath !== storagePath && dbMethods.deleteStorageObject) {
+          await dbMethods.deleteStorageObject(oldStoragePath);
+        }
+        const updatePayload = {
+          title: existingTitle,
+          category: existingDoc.category || category,
+          fileType,
+          fileSize,
+          fileUrl,
+          storagePath,
+          uploadDate,
+          uploaderName: user.name || "Family",
+          description: `Replaced via HomeBrain AI on ${uploadDate}`,
+          summaryContent: finalSummary
+        };
+        await dbMethods.updateFamilyData("documents", existingDoc.id, updatePayload, token);
+        const idx = documents.findIndex((d) => d.id === existingDoc.id);
+        if (idx >= 0) documents[idx] = { ...documents[idx], ...updatePayload };
+        actionsExecuted.push({
+          type: "save_document",
+          title: existingTitle,
+          detail: `Replaced existing file in Document Vault (${updatePayload.category})`,
+          status: "success"
+        });
+        const reply2 = `\u2705 **Document Replaced**: **${existingTitle}** has been replaced with your new file in the Document Vault.
+
+\u{1F4C4} **Retrieved Document: ${existingTitle}**`;
+        return { reply: reply2, text: reply2, actionsExecuted, sources: ["Document Vault"], handled: true };
+      }
       const payload = {
         title: docTitle,
         category,
@@ -3963,13 +4138,19 @@ ${lines}`;
         fileUrl,
         storage_path: storagePath,
         storagePath,
-        uploader_name: user.name || "Sarah",
-        uploaderName: user.name || "Sarah",
-        upload_date: getKolkataDateString(0),
-        uploadDate: getKolkataDateString(0),
-        description: `Uploaded and indexed via HomeBrain AI on ${getKolkataDateString(0)}`,
-        summary_content: `Verified ${category} record: ${docTitle}`,
-        summaryContent: `Verified ${category} record: ${docTitle}`,
+        uploader_name: user.name || "Family",
+        uploaderName: user.name || "Family",
+        upload_date: uploadDate,
+        uploadDate,
+        description: `Uploaded and indexed via HomeBrain AI on ${uploadDate}`,
+        summary_content: finalSummary,
+        summaryContent: finalSummary,
+        is_personal: false,
+        isPersonal: false,
+        user_id: user.id,
+        userId: user.id,
+        created_by_name: user.name || "Family",
+        createdByName: user.name || "Family",
         family_id: user.familyId
       };
       const saved = await dbMethods.insertFamilyData("documents", payload, token);
@@ -3981,7 +4162,9 @@ ${lines}`;
         detail: `Saved to Document Vault (${category})`,
         status: "success"
       });
-      const reply = `\u{1F4C4} **Document Saved**: **${docTitle}** has been securely saved to your **Document Vault** under **${category}**. You can view or retrieve it anytime.`;
+      const reply = `\u{1F4C4} **Document Saved**: **${docTitle}** has been securely saved to your **Document Vault** under **${category}**.
+
+\u{1F4C4} **Retrieved Document: ${docTitle}**`;
       return { reply, text: reply, actionsExecuted, sources: ["Document Vault"], handled: true };
     }
     if (operation === "DELETE") {
@@ -4407,7 +4590,9 @@ ${lines}`;
         if (fields.expiryDate) extraBits.push(`Expires: **${fields.expiryDate}**`);
         const extraLine = extraBits.length > 0 ? `
 \u2022 **Key Details**: ${extraBits.join(" | ")}` : "";
-        const reply = `${personDisplay}**${cleanDocTitle}** has been found in your Document Vault. Would you like to view or download it?
+        const reply = `\u{1F4C4} **Retrieved Document: ${cleanDocTitle}**
+
+${personDisplay}**${cleanDocTitle}** has been found in your Document Vault. Click **Download Document** above to download it directly in Chrome.
 
 \u2022 **${cleanDocTitle}** (${matched.category || "General"}, ${fileType} - ${fileSize}): Uploaded by ${uploader}${extraLine}
 
@@ -5868,7 +6053,7 @@ async function createSignedDocumentUrlDb(familyId, storagePath, expiresIn = 300)
   }
   return data.signedUrl;
 }
-async function uploadDocumentBufferDb(familyId, storagePath, buffer, contentType) {
+async function uploadDocumentBufferDb(familyId, storagePath, buffer, contentType, upsert = false) {
   const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
   const cleanPath = String(storagePath || "").replace(/^\/+/, "");
   if (!cleanPath.startsWith(`${safeFamId}/`)) {
@@ -5877,7 +6062,7 @@ async function uploadDocumentBufferDb(familyId, storagePath, buffer, contentType
   const admin = getSupabaseAdmin();
   const { error } = await admin.storage.from("documents").upload(cleanPath, buffer, {
     contentType: contentType || "application/octet-stream",
-    upsert: false
+    upsert
   });
   if (error) {
     throw new Error(`Storage upload failed: ${error.message}`);
@@ -5886,6 +6071,56 @@ async function uploadDocumentBufferDb(familyId, storagePath, buffer, contentType
     storagePath: cleanPath,
     fileUrl: `${getSupabaseUrl()}/storage/v1/object/authenticated/documents/${cleanPath}`
   };
+}
+async function downloadDocumentBufferDb(familyId, storagePath) {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const cleanPath = String(storagePath || "").replace(/^\/+/, "");
+  if (!cleanPath.startsWith(`${safeFamId}/`)) {
+    throw new Error("Unauthorized: Document does not belong to your household.");
+  }
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin.storage.from("documents").download(cleanPath);
+  if (error || !data) {
+    throw new Error(error?.message || "Could not download document from private storage.");
+  }
+  const arrayBuf = await data.arrayBuffer();
+  return {
+    buffer: Buffer.from(arrayBuf),
+    contentType: data.type || "application/octet-stream"
+  };
+}
+async function deleteStorageObjectDb(familyId, storagePath) {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const cleanPath = String(storagePath || "").replace(/^\/+/, "");
+  if (!cleanPath.startsWith(`${safeFamId}/`)) return;
+  const admin = getSupabaseAdmin();
+  await admin.storage.from("documents").remove([cleanPath]).catch(() => {
+  });
+}
+async function savePendingDocReplaceMetaDb(familyId, meta) {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const metaPath = `${safeFamId}/vault/__pending_replace__.json`;
+  const buf = Buffer.from(JSON.stringify({ ...meta, savedAt: Date.now() }), "utf-8");
+  await uploadDocumentBufferDb(safeFamId, metaPath, buf, "application/json", true);
+}
+async function loadPendingDocReplaceMetaDb(familyId) {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const metaPath = `${safeFamId}/vault/__pending_replace__.json`;
+  try {
+    const { buffer } = await downloadDocumentBufferDb(safeFamId, metaPath);
+    const parsed = JSON.parse(buffer.toString("utf-8"));
+    if (parsed && parsed.savedAt && Date.now() - Number(parsed.savedAt) > 20 * 60 * 1e3) {
+      await deleteStorageObjectDb(safeFamId, metaPath);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+async function clearPendingDocReplaceMetaDb(familyId) {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  await deleteStorageObjectDb(safeFamId, `${safeFamId}/vault/__pending_replace__.json`);
 }
 
 // server/index.ts
@@ -6483,6 +6718,24 @@ var extractPdfTextFallback = (buffer) => {
   }
   return sanitized;
 };
+var extractDocumentTextFromBuffer = async (buffer, mimeType, fileName) => {
+  try {
+    if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || fileName && fileName.toLowerCase().endsWith(".docx")) {
+      const docxResult = await mammoth.extractRawText({ buffer });
+      return sanitizeTextForPostgres(docxResult.value || "").slice(0, 4e3);
+    }
+    if (mimeType.startsWith("text/") || fileName && fileName.toLowerCase().endsWith(".txt")) {
+      return sanitizeTextForPostgres(buffer.toString("utf-8")).slice(0, 4e3);
+    }
+    if (mimeType === "application/pdf" || fileName && fileName.toLowerCase().endsWith(".pdf")) {
+      const nativePdfText = extractPdfTextFallback(buffer);
+      if (nativePdfText.length > 10) return nativePdfText.slice(0, 4e3);
+    }
+  } catch (err) {
+    console.warn("Buffer text extraction warning:", err);
+  }
+  return "";
+};
 app.post("/api/documents/extract", authenticateUser, async (req, res) => {
   try {
     const { fileBase64, mimeType, fileName } = req.body;
@@ -6931,6 +7184,28 @@ app.post("/api/documents/upload", authenticateUser, async (req, res) => {
   } catch (err) {
     const status = String(err.message || "").includes("Unauthorized") ? 403 : 500;
     res.status(status).json({ error: err.message || "Document upload failed." });
+  }
+});
+app.get("/api/documents/download", authenticateUser, async (req, res) => {
+  const user = req.user;
+  const storagePath = String(req.query.storagePath || "").trim();
+  const requestedName = String(req.query.fileName || "").trim();
+  if (!storagePath) {
+    res.status(400).json({ error: "storagePath is required." });
+    return;
+  }
+  try {
+    const { buffer, contentType } = await downloadDocumentBufferDb(user.familyId, storagePath);
+    const fallbackName = storagePath.split("/").pop() || "HomeBrain_Document";
+    const safeName = (requestedName || fallbackName).replace(/["\r\n\\/:*?<>|]+/g, "_");
+    res.setHeader("Content-Type", contentType || "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Length", String(buffer.length));
+    res.send(buffer);
+  } catch (err) {
+    const status = String(err.message || "").includes("Unauthorized") ? 403 : 404;
+    res.status(status).json({ error: err.message || "Could not download document." });
   }
 });
 var normalizeTableName = (table) => {
@@ -7443,12 +7718,23 @@ ${familyContext}`;
     const cleanQ = (query || "").toLowerCase().trim();
     const activePending = getPendingAction(sessionKey);
     const isConflictResolutionAnswer = /^(?:yes\s+)?(?:please\s+)?(?:(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+the\s+date|\s+existing|\s+and\s+(?:change|chnage|chagne)|\s+to|\s+into)?.*|(?:add\s+(?:as\s+)?)?separate(?:\s+event)?|keep\s+both)$/i.test(cleanQ) || /\b(?:update|change|chnage)\b/i.test(cleanQ) && /\b(?:it|date|into|to)\b/i.test(cleanQ);
+    const lastBotTurn = Array.isArray(conversationHistory) ? [...conversationHistory].reverse().find((m) => m?.role === "model" || m?.role === "assistant" || m?.sender === "assistant") : null;
+    const isDocumentReplacePromptPending = Boolean(
+      lastBotTurn?.text && /already\s+exists\s+in\s+your\s+document\s+vault/i.test(lastBotTurn.text)
+    );
+    const isDocumentReplaceAnswer = isDocumentReplacePromptPending && /^(?:yes|yep|yeah|sure|ok|okay|confirm|replace(?:\s+it)?|go\s+ahead|proceed|no|nope|cancel|keep(?:\s+it)?|don'?t)$/i.test(cleanQ);
     const scopedDbCallbacks = {
       insertFamilyData: (t, p, tk) => insertFamilyData(t, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
       updateFamilyData: (t, id, p, tk) => updateFamilyData(t, id, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
-      deleteFamilyData: (t, id, tk) => deleteFamilyData(t, id, tk, user.familyId)
+      deleteFamilyData: (t, id, tk) => deleteFamilyData(t, id, tk, user.familyId),
+      uploadDocumentBuffer: (storagePath, buf, contentType) => uploadDocumentBufferDb(user.familyId, storagePath, buf, contentType, false),
+      deleteStorageObject: (storagePath) => deleteStorageObjectDb(user.familyId, storagePath),
+      extractTextFromBuffer: (buf, mimeType, fileName) => extractDocumentTextFromBuffer(buf, mimeType, fileName),
+      savePendingDocReplace: (meta) => savePendingDocReplaceMetaDb(user.familyId, meta),
+      loadPendingDocReplace: () => loadPendingDocReplaceMetaDb(user.familyId),
+      clearPendingDocReplace: () => clearPendingDocReplaceMetaDb(user.familyId)
     };
-    if ((isConflictResolutionAnswer || activePending && isAnsweringPendingAction(query || "", activePending)) && (!attachments || attachments.length === 0)) {
+    if ((isConflictResolutionAnswer || isDocumentReplaceAnswer || activePending && isAnsweringPendingAction(query || "", activePending)) && (!attachments || attachments.length === 0)) {
       const pendingResult = await processIntelligentAction(
         query || "",
         {
@@ -7498,8 +7784,11 @@ ${familyContext}`;
     } else if (activePending && !isAnsweringPendingAction(query || "", activePending)) {
       clearPendingAction(sessionKey);
     }
+    const isPureAttachmentReadQuestion = Boolean(
+      attachments && attachments.length > 0 && /^(?:what|who|where|when|why|how|summarize|summarise|read|explain|check|extract|analyze|analyse)\b/i.test((query || "").trim()) && !/\b(?:save|upload|store|add|keep|put|replace)\b/i.test(query || "")
+    );
     const isSaveOrMutationWithAttachment = Boolean(
-      attachments && attachments.length > 0 && /\b(?:save|upload|store|add|record|delete|remove|keep|put)\b/i.test(query || "")
+      attachments && attachments.length > 0 && !isPureAttachmentReadQuestion
     );
     if (!attachments || attachments.length === 0 || isSaveOrMutationWithAttachment) {
       const cognitiveResult = await processIntelligentAction(

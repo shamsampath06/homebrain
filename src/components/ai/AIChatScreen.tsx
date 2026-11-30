@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useHomeBrain } from '../../context/HomeBrainContext';
-import { isSupabaseConfigured, uploadPrivateFile } from '../../lib/supabase';
+import { buildStoragePath, isSupabaseConfigured, uploadPrivateFile } from '../../lib/supabase';
 import { CleanChatMessage } from './CleanChatMessage';
 import {
   Bot,
@@ -149,8 +149,8 @@ export const AIChatScreen: React.FC = () => {
       try {
         const base64 = await fileToBase64(file);
         let storagePath = '';
-        if (isSupabaseConfigured && currentUser.familyId) {
-          storagePath = `${currentUser.familyId}/ai-uploads/${crypto.randomUUID()}-${file.name}`;
+        if (currentUser.familyId) {
+          storagePath = buildStoragePath(currentUser.familyId, 'vault', file.name);
           await uploadPrivateFile('documents', storagePath, file);
         }
 

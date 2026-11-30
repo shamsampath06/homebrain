@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { formatIndiaDateTime, formatINR } from '../../lib/display';
 import { useHomeBrain } from '../../context/HomeBrainContext';
-import { createPrivateFileUrl, isSupabaseConfigured } from '../../lib/supabase';
+import { createPrivateFileUrl, downloadPrivateDocument, isSupabaseConfigured } from '../../lib/supabase';
 import { DocumentItem } from '../../types';
 
 interface CleanChatMessageProps {
@@ -154,23 +154,13 @@ export const CleanChatMessage: React.FC<CleanChatMessageProps> = ({
   const handleDownloadDoc = async (doc: DocumentItem) => {
     setDownloadingDocId(doc.id);
     try {
-      let downloadUrl = doc.fileUrl;
-      if (doc.storagePath && isSupabaseConfigured) {
-        try {
-          downloadUrl = await createPrivateFileUrl('documents', doc.storagePath);
-        } catch (storageErr) {
-          console.warn('Storage URL generation error:', storageErr);
-        }
-      }
-
-      if (downloadUrl) {
-        const a = document.createElement('a');
-        a.href = downloadUrl;
-        a.download = `${doc.title}.${(doc.fileType || 'png').toLowerCase()}`;
-        a.target = '_blank';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+      if (doc.storagePath || doc.fileUrl) {
+        await downloadPrivateDocument({
+          title: doc.title,
+          fileType: doc.fileType,
+          storagePath: doc.storagePath,
+          fileUrl: doc.fileUrl
+        });
         return;
       }
 
@@ -715,9 +705,12 @@ export const CleanChatMessage: React.FC<CleanChatMessageProps> = ({
     // Is it a single retrieved document banner?
     if (rawLine.includes('📄') && rawLine.includes('Retrieved Document')) {
       const docName = rawLine.replace(/📄|\*\*|Retrieved Document:?/gi, '').split('(')[0].trim().toLowerCase();
+      const normDocName = docName.replace(/[^a-z0-9]+/g, ' ').trim();
       const matchedDoc = documents.find(d => {
-        const dt = (d.title || '').toLowerCase();
-        return dt === docName || dt.includes(docName) || docName.includes(dt);
+        const dt = (d.title || '').toLowerCase().trim();
+        const normDt = dt.replace(/[^a-z0-9]+/g, ' ').trim();
+        return dt === docName || dt.includes(docName) || docName.includes(dt) ||
+          (normDocName.length >= 3 && (normDt === normDocName || normDt.includes(normDocName) || normDocName.includes(normDt)));
       });
 
       const isDownloading = matchedDoc ? downloadingDocId === matchedDoc.id : false;

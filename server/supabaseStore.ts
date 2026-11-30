@@ -1077,7 +1077,8 @@ export async function uploadDocumentBufferDb(
   familyId: string,
   storagePath: string,
   buffer: Buffer,
-  contentType: string
+  contentType: string,
+  upsert = false
 ): Promise<{ storagePath: string; fileUrl: string }> {
   const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
   const cleanPath = String(storagePath || '').replace(/^\/+/, '');
@@ -1087,7 +1088,7 @@ export async function uploadDocumentBufferDb(
   const admin = getSupabaseAdmin();
   const { error } = await admin.storage.from('documents').upload(cleanPath, buffer, {
     contentType: contentType || 'application/octet-stream',
-    upsert: false
+    upsert
   });
   if (error) {
     throw new Error(`Storage upload failed: ${error.message}`);
@@ -1096,4 +1097,61 @@ export async function uploadDocumentBufferDb(
     storagePath: cleanPath,
     fileUrl: `${getSupabaseUrl()}/storage/v1/object/authenticated/documents/${cleanPath}`
   };
+}
+
+export async function downloadDocumentBufferDb(
+  familyId: string,
+  storagePath: string
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const cleanPath = String(storagePath || '').replace(/^\/+/, '');
+  if (!cleanPath.startsWith(`${safeFamId}/`)) {
+    throw new Error('Unauthorized: Document does not belong to your household.');
+  }
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin.storage.from('documents').download(cleanPath);
+  if (error || !data) {
+    throw new Error(error?.message || 'Could not download document from private storage.');
+  }
+  const arrayBuf = await data.arrayBuffer();
+  return {
+    buffer: Buffer.from(arrayBuf),
+    contentType: data.type || 'application/octet-stream'
+  };
+}
+
+export async function deleteStorageObjectDb(familyId: string, storagePath: string): Promise<void> {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const cleanPath = String(storagePath || '').replace(/^\/+/, '');
+  if (!cleanPath.startsWith(`${safeFamId}/`)) return;
+  const admin = getSupabaseAdmin();
+  await admin.storage.from('documents').remove([cleanPath]).catch(() => {});
+}
+
+export async function savePendingDocReplaceMetaDb(familyId: string, meta: Record<string, any>): Promise<void> {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const metaPath = `${safeFamId}/vault/__pending_replace__.json`;
+  const buf = Buffer.from(JSON.stringify({ ...meta, savedAt: Date.now() }), 'utf-8');
+  await uploadDocumentBufferDb(safeFamId, metaPath, buf, 'application/json', true);
+}
+
+export async function loadPendingDocReplaceMetaDb(familyId: string): Promise<Record<string, any> | null> {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const metaPath = `${safeFamId}/vault/__pending_replace__.json`;
+  try {
+    const { buffer } = await downloadDocumentBufferDb(safeFamId, metaPath);
+    const parsed = JSON.parse(buffer.toString('utf-8'));
+    if (parsed && parsed.savedAt && Date.now() - Number(parsed.savedAt) > 20 * 60 * 1000) {
+      await deleteStorageObjectDb(safeFamId, metaPath);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingDocReplaceMetaDb(familyId: string): Promise<void> {
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  await deleteStorageObjectDb(safeFamId, `${safeFamId}/vault/__pending_replace__.json`);
 }

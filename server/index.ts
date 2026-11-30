@@ -26,6 +26,11 @@ import {
   updateMemberRoleDb,
   createSignedDocumentUrlDb,
   uploadDocumentBufferDb,
+  downloadDocumentBufferDb,
+  deleteStorageObjectDb,
+  savePendingDocReplaceMetaDb,
+  loadPendingDocReplaceMetaDb,
+  clearPendingDocReplaceMetaDb,
   ensureUuid
 } from './supabaseStore.ts';
 
@@ -856,6 +861,25 @@ const extractPdfTextFallback = (buffer: Buffer): string => {
   return sanitized;
 };
 
+const extractDocumentTextFromBuffer = async (buffer: Buffer, mimeType: string, fileName?: string): Promise<string> => {
+  try {
+    if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || (fileName && fileName.toLowerCase().endsWith('.docx'))) {
+      const docxResult = await mammoth.extractRawText({ buffer });
+      return sanitizeTextForPostgres(docxResult.value || '').slice(0, 4000);
+    }
+    if (mimeType.startsWith('text/') || (fileName && fileName.toLowerCase().endsWith('.txt'))) {
+      return sanitizeTextForPostgres(buffer.toString('utf-8')).slice(0, 4000);
+    }
+    if (mimeType === 'application/pdf' || (fileName && fileName.toLowerCase().endsWith('.pdf'))) {
+      const nativePdfText = extractPdfTextFallback(buffer);
+      if (nativePdfText.length > 10) return nativePdfText.slice(0, 4000);
+    }
+  } catch (err) {
+    console.warn('Buffer text extraction warning:', err);
+  }
+  return '';
+};
+
 // --- Document Text Extraction & Summarization Endpoint (Phase 2 & Multimodal) ---
 app.post('/api/documents/extract', authenticateUser, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -1344,6 +1368,30 @@ app.post('/api/documents/upload', authenticateUser, async (req: Request, res: Re
   } catch (err: any) {
     const status = String(err.message || '').includes('Unauthorized') ? 403 : 500;
     res.status(status).json({ error: err.message || 'Document upload failed.' });
+  }
+});
+
+// GET /api/documents/download: Authenticated same-origin attachment download for Chrome/Edge/Safari
+app.get('/api/documents/download', authenticateUser, async (req: Request, res: Response): Promise<void> => {
+  const user = req.user!;
+  const storagePath = String(req.query.storagePath || '').trim();
+  const requestedName = String(req.query.fileName || '').trim();
+  if (!storagePath) {
+    res.status(400).json({ error: 'storagePath is required.' });
+    return;
+  }
+  try {
+    const { buffer, contentType } = await downloadDocumentBufferDb(user.familyId, storagePath);
+    const fallbackName = storagePath.split('/').pop() || 'HomeBrain_Document';
+    const safeName = (requestedName || fallbackName).replace(/["\r\n\\/:*?<>|]+/g, '_');
+    res.setHeader('Content-Type', contentType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Length', String(buffer.length));
+    res.send(buffer);
+  } catch (err: any) {
+    const status = String(err.message || '').includes('Unauthorized') ? 403 : 404;
+    res.status(status).json({ error: err.message || 'Could not download document.' });
   }
 });
 
@@ -1896,17 +1944,37 @@ ${familyContext}`;
       /^(?:yes\s+)?(?:please\s+)?(?:(?:update|change|chnage|chagne)(?:\s+it|\s+date|\s+the\s+date|\s+existing|\s+and\s+(?:change|chnage|chagne)|\s+to|\s+into)?.*|(?:add\s+(?:as\s+)?)?separate(?:\s+event)?|keep\s+both)$/i.test(cleanQ) ||
       (/\b(?:update|change|chnage)\b/i.test(cleanQ) && /\b(?:it|date|into|to)\b/i.test(cleanQ));
 
+    const lastBotTurn = Array.isArray(conversationHistory)
+      ? [...conversationHistory].reverse().find((m: any) => m?.role === 'model' || m?.role === 'assistant' || m?.sender === 'assistant')
+      : null;
+    const isDocumentReplacePromptPending = Boolean(
+      lastBotTurn?.text && /already\s+exists\s+in\s+your\s+document\s+vault/i.test(lastBotTurn.text)
+    );
+    const isDocumentReplaceAnswer = isDocumentReplacePromptPending && /^(?:yes|yep|yeah|sure|ok|okay|confirm|replace(?:\s+it)?|go\s+ahead|proceed|no|nope|cancel|keep(?:\s+it)?|don'?t)$/i.test(cleanQ);
+
     const scopedDbCallbacks = {
       insertFamilyData: (t: string, p: any, tk: string) =>
         insertFamilyData(t, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
       updateFamilyData: (t: string, id: string, p: any, tk: string) =>
         updateFamilyData(t, id, { familyId: user.familyId, family_id: user.familyId, ...p }, tk),
       deleteFamilyData: (t: string, id: string, tk: string) =>
-        deleteFamilyData(t, id, tk, user.familyId)
+        deleteFamilyData(t, id, tk, user.familyId),
+      uploadDocumentBuffer: (storagePath: string, buf: Buffer, contentType: string) =>
+        uploadDocumentBufferDb(user.familyId, storagePath, buf, contentType, false),
+      deleteStorageObject: (storagePath: string) =>
+        deleteStorageObjectDb(user.familyId, storagePath),
+      extractTextFromBuffer: (buf: Buffer, mimeType: string, fileName?: string) =>
+        extractDocumentTextFromBuffer(buf, mimeType, fileName),
+      savePendingDocReplace: (meta: Record<string, any>) =>
+        savePendingDocReplaceMetaDb(user.familyId, meta),
+      loadPendingDocReplace: () =>
+        loadPendingDocReplaceMetaDb(user.familyId),
+      clearPendingDocReplace: () =>
+        clearPendingDocReplaceMetaDb(user.familyId)
     };
 
     // 1. If actively answering a multi-turn pending action or conflict prompt, prioritize Cognitive Action Engine
-    if ((isConflictResolutionAnswer || (activePending && isAnsweringPendingAction(query || '', activePending))) && (!attachments || attachments.length === 0)) {
+    if ((isConflictResolutionAnswer || isDocumentReplaceAnswer || (activePending && isAnsweringPendingAction(query || '', activePending))) && (!attachments || attachments.length === 0)) {
       const pendingResult = await processIntelligentAction(
         query || '',
         {
@@ -1961,9 +2029,13 @@ ${familyContext}`;
     }
 
     // 2. Dynamic Cognitive Action Engine (CREATE, UPDATE, DELETE, COMPLETE, PAYMENT, conflict resolution across all 8 domains)
-    const isSaveOrMutationWithAttachment = Boolean(
+    const isPureAttachmentReadQuestion = Boolean(
       attachments && attachments.length > 0 &&
-      /\b(?:save|upload|store|add|record|delete|remove|keep|put)\b/i.test(query || '')
+      /^(?:what|who|where|when|why|how|summarize|summarise|read|explain|check|extract|analyze|analyse)\b/i.test((query || '').trim()) &&
+      !/\b(?:save|upload|store|add|keep|put|replace)\b/i.test(query || '')
+    );
+    const isSaveOrMutationWithAttachment = Boolean(
+      attachments && attachments.length > 0 && !isPureAttachmentReadQuestion
     );
 
     if (!attachments || attachments.length === 0 || isSaveOrMutationWithAttachment) {

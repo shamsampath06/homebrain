@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useHomeBrain } from '../../context/HomeBrainContext';
 import { DocumentCategory, DocumentItem } from '../../types';
-import { createPrivateFileUrl, isSupabaseConfigured, uploadPrivateFile, getAccessToken, buildStoragePath } from '../../lib/supabase';
+import { createPrivateFileUrl, downloadPrivateDocument, isSupabaseConfigured, uploadPrivateFile, getAccessToken, buildStoragePath } from '../../lib/supabase';
 import { PageHeader } from '../layout/PageHeader';
 import { FileText, Upload, Search, Download, Trash2, ShieldCheck, Eye, Plus, X, FileCode, Bot, Sparkles, ExternalLink, CheckCircle2, AlertCircle, Clock, Calendar, Pencil } from 'lucide-react';
 
@@ -848,16 +848,12 @@ export const DocumentDetailsModal: React.FC = () => {
     setIsOpening(true);
     setError(null);
     try {
-      const url = doc.storagePath
-        ? await createPrivateFileUrl('documents', doc.storagePath)
-        : doc.fileUrl;
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = doc.title;
-      link.target = '_blank';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await downloadPrivateDocument({
+        title: doc.title,
+        fileType: doc.fileType,
+        storagePath: doc.storagePath,
+        fileUrl: doc.fileUrl
+      });
     } catch (err: any) {
       setError(err.message || 'Download failed.');
     } finally {
