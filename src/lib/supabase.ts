@@ -1493,17 +1493,22 @@ export const uploadPrivateFile = async (
 
   // 1. Primary: Direct upload to private Supabase Storage using authenticated Supabase JWT (supports up to 50MB)
   if (isSupabaseConfigured && supabaseUrl && isRealJwtToken(token)) {
-    const url = `${supabaseUrl}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
-    let result = await xhrUpload(url, file, onProgress);
-    if ((result.status === 400 || result.status === 401) && /jwt|expired|unauthor/i.test(result.body)) {
-      if (await refreshSession()) result = await xhrUpload(url, file, onProgress);
+    try {
+      const url = `${supabaseUrl}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
+      let result = await xhrUpload(url, file, onProgress);
+      if ((result.status === 400 || result.status === 401) && /jwt|expired|unauthor/i.test(result.body)) {
+        if (await refreshSession()) result = await xhrUpload(url, file, onProgress);
+      }
+      if (result.status >= 200 && result.status < 300) {
+        onProgress?.(100);
+        return `${supabaseUrl}/storage/v1/object/authenticated/${bucket}/${path}`;
+      }
+      // If RLS or token mismatch occurs, fall through to authenticated server upload helper below
+      console.warn('Direct Supabase Storage upload fallback:', result.status, result.body.slice(0, 140));
+    } catch (directErr) {
+      // Network/CORS/ISP block on direct Supabase Storage URL -> automatically fall through to Vercel server proxy
+      console.warn('Direct Supabase Storage network error, retrying via HomeBrain server proxy:', directErr);
     }
-    if (result.status >= 200 && result.status < 300) {
-      onProgress?.(100);
-      return `${supabaseUrl}/storage/v1/object/authenticated/${bucket}/${path}`;
-    }
-    // If RLS or token mismatch occurs, fall through to authenticated server upload helper below
-    console.warn('Direct Supabase Storage upload fallback:', result.status, result.body.slice(0, 140));
   }
 
   // 2. Authenticated server-side upload to private Supabase Storage bucket (enforces household folder scoping)
@@ -1547,21 +1552,25 @@ export const createPrivateFileUrl = async (bucket: string, path: string, expires
 
   // 1. Primary: Direct Supabase Storage signed URL with user's authenticated JWT
   if (isSupabaseConfigured && supabaseUrl && isRealJwtToken(token)) {
-    const signUrl = `${supabaseUrl}/storage/v1/object/sign/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
-    const sign = () => fetch(signUrl, {
-      method: 'POST',
-      headers: { ...headers(), Authorization: 'Bearer ' + getAccessToken() },
-      body: JSON.stringify({ expiresIn })
-    });
-    let response = await sign();
-    if ((response.status === 400 || response.status === 401) && await refreshSession()) {
-      response = await sign();
-    }
-    if (response.ok) {
-      const result = await response.json() as { signedURL?: string };
-      if (result.signedURL) {
-        return result.signedURL.startsWith('http') ? result.signedURL : `${supabaseUrl}/storage/v1${result.signedURL}`;
+    try {
+      const signUrl = `${supabaseUrl}/storage/v1/object/sign/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
+      const sign = () => fetch(signUrl, {
+        method: 'POST',
+        headers: { ...headers(), Authorization: 'Bearer ' + getAccessToken() },
+        body: JSON.stringify({ expiresIn })
+      });
+      let response = await sign();
+      if ((response.status === 400 || response.status === 401) && await refreshSession()) {
+        response = await sign();
       }
+      if (response.ok) {
+        const result = await response.json() as { signedURL?: string };
+        if (result.signedURL) {
+          return result.signedURL.startsWith('http') ? result.signedURL : `${supabaseUrl}/storage/v1${result.signedURL}`;
+        }
+      }
+    } catch (directSignErr) {
+      console.warn('Direct signed-URL fetch failed, retrying via HomeBrain server proxy:', directSignErr);
     }
   }
 

@@ -12,6 +12,7 @@ import { processIntelligentAction, getPendingAction, setPendingAction, clearPend
 import { matchHomeBrainTrainedDialogue } from '../src/lib/botTraining.ts';
 import {
   isSupabaseBackendReady,
+  pingSupabaseDb,
   authenticateOrProvisionSupabaseUser,
   verifySupabaseBearerToken,
   resolveLegacyUserFromDb,
@@ -794,6 +795,17 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// --- Daily Keepalive (invoked by Vercel Cron so Supabase Free Tier never auto-pauses after 7 days) ---
+app.get('/api/keepalive', async (req, res) => {
+  const ping = await pingSupabaseDb();
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(ping.ok ? 200 : 503).json({
+    status: ping.ok ? 'alive' : 'paused_or_unreachable',
+    supabase: ping,
+    timestamp: new Date().toISOString()
+  });
+});
+
 // Helper: Stream-based text extractor for standard & FlateDecode-compressed PDFs without external cloud keys
 const extractPdfTextFallback = (buffer: Buffer): string => {
   const binary = buffer.toString('latin1');
@@ -1389,8 +1401,12 @@ app.post('/api/documents/upload', authenticateUser, async (req: Request, res: Re
     const uploaded = await uploadDocumentBufferDb(user.familyId, String(storagePath), buffer, String(mimeType || 'application/octet-stream'));
     res.json({ success: true, ...uploaded });
   } catch (err: any) {
-    const status = String(err.message || '').includes('Unauthorized') ? 403 : 500;
-    res.status(status).json({ error: err.message || 'Document upload failed.' });
+    const rawMsg = String(err?.message || '');
+    const status = rawMsg.includes('Unauthorized') ? 403 : /fetch failed|enotfound|econnrefused|timed out/i.test(rawMsg) ? 503 : 500;
+    const friendly = status === 503
+      ? 'Cloud storage database (Supabase) is currently paused or unreachable. Please restore the project in Supabase Dashboard and retry.'
+      : (rawMsg || 'Document upload failed.');
+    res.status(status).json({ error: friendly });
   }
 });
 

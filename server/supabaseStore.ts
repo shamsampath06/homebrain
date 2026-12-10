@@ -19,6 +19,28 @@ export function isSupabaseBackendReady(): boolean {
   return Boolean(getSupabaseUrl() && getSupabaseServiceKey());
 }
 
+export async function pingSupabaseDb(): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
+  const started = Date.now();
+  if (!isSupabaseBackendReady()) {
+    return { ok: false, latencyMs: 0, error: 'Supabase credentials are not configured.' };
+  }
+  try {
+    const admin = getSupabaseAdmin();
+    const { error } = await admin.from('families').select('id').limit(1);
+    const latencyMs = Date.now() - started;
+    if (error) {
+      return { ok: false, latencyMs, error: error.message };
+    }
+    return { ok: true, latencyMs };
+  } catch (err: any) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - started,
+      error: err?.message || 'Supabase database unreachable (project may be paused).'
+    };
+  }
+}
+
 export function getSupabaseAdmin(): SupabaseClient {
   const url = getSupabaseUrl();
   const key = getSupabaseServiceKey();

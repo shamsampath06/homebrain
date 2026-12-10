@@ -5236,6 +5236,27 @@ var UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 function isSupabaseBackendReady() {
   return Boolean(getSupabaseUrl() && getSupabaseServiceKey());
 }
+async function pingSupabaseDb() {
+  const started = Date.now();
+  if (!isSupabaseBackendReady()) {
+    return { ok: false, latencyMs: 0, error: "Supabase credentials are not configured." };
+  }
+  try {
+    const admin = getSupabaseAdmin();
+    const { error } = await admin.from("families").select("id").limit(1);
+    const latencyMs = Date.now() - started;
+    if (error) {
+      return { ok: false, latencyMs, error: error.message };
+    }
+    return { ok: true, latencyMs };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - started,
+      error: err?.message || "Supabase database unreachable (project may be paused)."
+    };
+  }
+}
 function getSupabaseAdmin() {
   const url = getSupabaseUrl();
   const key = getSupabaseServiceKey();
@@ -6708,6 +6729,15 @@ app.get("/api/health", (req, res) => {
     timestamp: (/* @__PURE__ */ new Date()).toISOString()
   });
 });
+app.get("/api/keepalive", async (req, res) => {
+  const ping = await pingSupabaseDb();
+  res.setHeader("Cache-Control", "no-store");
+  res.status(ping.ok ? 200 : 503).json({
+    status: ping.ok ? "alive" : "paused_or_unreachable",
+    supabase: ping,
+    timestamp: (/* @__PURE__ */ new Date()).toISOString()
+  });
+});
 var extractPdfTextFallback = (buffer) => {
   const binary = buffer.toString("latin1");
   const chunks = [];
@@ -7252,8 +7282,10 @@ app.post("/api/documents/upload", authenticateUser, async (req, res) => {
     const uploaded = await uploadDocumentBufferDb(user.familyId, String(storagePath), buffer, String(mimeType || "application/octet-stream"));
     res.json({ success: true, ...uploaded });
   } catch (err) {
-    const status = String(err.message || "").includes("Unauthorized") ? 403 : 500;
-    res.status(status).json({ error: err.message || "Document upload failed." });
+    const rawMsg = String(err?.message || "");
+    const status = rawMsg.includes("Unauthorized") ? 403 : /fetch failed|enotfound|econnrefused|timed out/i.test(rawMsg) ? 503 : 500;
+    const friendly = status === 503 ? "Cloud storage database (Supabase) is currently paused or unreachable. Please restore the project in Supabase Dashboard and retry." : rawMsg || "Document upload failed.";
+    res.status(status).json({ error: friendly });
   }
 });
 app.get("/api/documents/download", authenticateUser, async (req, res) => {
