@@ -9,7 +9,7 @@ import { GroceryCard } from '../modules/SmartGroceryModule';
 import { MedicineCard } from '../modules/MedicineManagerModule';
 import { ExpenseCard } from '../modules/ExpenseBillModule';
 import { KnowledgeCard } from '../modules/FamilyKnowledgeModule';
-import { Users, Pill, CreditCard, ShoppingCart, FileText, Cpu, LayoutGrid, ShieldAlert, Sparkles, ArrowUpRight, Calendar } from 'lucide-react';
+import { Users, Pill, CreditCard, ShoppingCart, FileText, Calendar } from 'lucide-react';
 import { formatINR } from '../../lib/display';
 
 export const DashboardScreen: React.FC = () => {
@@ -23,8 +23,7 @@ export const DashboardScreen: React.FC = () => {
     documents,
     events,
     navigateToSubScreen,
-    dashboardView,
-    setDashboardView
+    dashboardView
   } = useHomeBrain();
 
   // Summary Metrics calculations
@@ -138,43 +137,7 @@ export const DashboardScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Dashboard View Mode Switcher */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-2 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
-        <div className="flex items-center gap-2 px-3 py-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-brand-500 animate-pulse" />
-          <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-            Workspace Mode: {dashboardView === 'command-center' ? 'Autonomous Cognitive Command Center' : 'Standard Household Cards'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 self-stretch sm:self-auto bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200/60 dark:border-slate-700/60 shadow-sm">
-          <button
-            onClick={() => setDashboardView('command-center')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              dashboardView === 'command-center'
-                ? 'bg-brand-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Cpu className="w-3.5 h-3.5" />
-            <span>Cognitive Command Center</span>
-          </button>
-
-          <button
-            onClick={() => setDashboardView('modules')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              dashboardView === 'modules'
-                ? 'bg-brand-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Module Cards</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 4. Main Content Area based on View Mode */}
+      {/* Main Content Area based on Navigation View (Dashboard vs Module Cards) */}
       {dashboardView === 'command-center' ? (
         <div className="space-y-6">
           <CognitiveCommandCenter />
@@ -183,25 +146,6 @@ export const DashboardScreen: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <HouseholdActivityFeed />
             <ImportantReminders />
-          </div>
-
-          {/* Emergency SOS Quick Network Action */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#111827] text-slate-900 dark:text-white shadow-card flex flex-col sm:flex-row items-center justify-between gap-4 border border-rose-200 dark:border-rose-900/60">
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-100 dark:border-rose-900/60">
-                <ShieldAlert className="w-6 h-6 text-rose-600 dark:text-rose-400 animate-pulse" />
-              </div>
-              <div>
-                <h3 className="font-extrabold text-base text-slate-900 dark:text-white">Emergency SOS Network</h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">Broadcast instant live GPS coordinates & high-priority emergency alerts to all family contacts</p>
-              </div>
-            </div>
-            <button
-              onClick={() => navigateToSubScreen('emergency')}
-              className="px-5 py-2.5 rounded-2xl bg-rose-600 text-white font-extrabold text-xs shadow-md hover:bg-rose-700 transition-all hover:scale-105 active:scale-95 shrink-0"
-            >
-              Open Emergency SOS Panel 🚨
-            </button>
           </div>
         </div>
       ) : (

@@ -185,8 +185,8 @@ export const FamilyKnowledgeScreen: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <PageHeader
-        title="Structured Family Knowledge Base"
-        subtitle="Important medical allergies, food preferences, exam schedules, and household facts retrieved by HomeBrain AI"
+        title="Family Knowledge"
+        subtitle="Allergies, preferences, and household notes for HomeBrain AI"
         actions={
           <button
             onClick={() => navigateToSubScreen('add-knowledge')}
@@ -356,8 +356,8 @@ export const AddKnowledgeModal: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title={editing ? 'Edit Family Knowledge Fact' : 'Add Family Knowledge Fact'}
-        subtitle="Record critical allergies, medical warnings, dietary preferences, or household rules"
+        title={editing ? 'Edit Knowledge' : 'Add Knowledge'}
+        subtitle="Save allergies, preferences, or household notes"
         showBack={true}
       />
 

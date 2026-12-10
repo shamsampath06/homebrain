@@ -43,8 +43,8 @@ export const RemindersScreen: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-5">
       <PageHeader
-        title="Family Tasks & Household Chores"
-        subtitle="Manage shared family tasks and private personal to-do lists across devices"
+        title="Tasks & Reminders"
+        subtitle="Shared household chores and private reminders"
         actions={
           <button
             onClick={() => navigateToSubScreen('add-reminder')}
@@ -55,37 +55,37 @@ export const RemindersScreen: React.FC = () => {
         }
       />
 
-      {/* Space Toggle: Family Shared vs Personal */}
-      <div className="flex p-1 rounded-2xl bg-brand-50 dark:bg-slate-800 border border-brand-200 dark:border-slate-700 w-fit">
+      {/* Space Filter: All | Family | Private */}
+      <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-fit">
         <button
           onClick={() => setSpaceFilter('all')}
-          className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
+          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
             spaceFilter === 'all'
-              ? 'bg-brand-600 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          All Tasks
+          All
         </button>
         <button
           onClick={() => setSpaceFilter('shared')}
-          className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
+          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
             spaceFilter === 'shared'
-              ? 'bg-brand-600 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          👨‍👩‍👧‍👦 Shared Family
+          👨‍👩‍👧‍👦 Family
         </button>
         <button
           onClick={() => setSpaceFilter('personal')}
-          className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
+          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
             spaceFilter === 'personal'
-              ? 'bg-brand-600 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          🔒 Private to Me
+          🔒 Private
         </button>
       </div>
 
@@ -182,8 +182,8 @@ export const ReminderForm: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title={editing ? 'Edit Household Reminder' : 'Add Household Reminder'}
-        subtitle="Assign tasks, alerts, or chores to family members with priority levels"
+        title={editing ? 'Edit Reminder' : 'Add Reminder'}
+        subtitle="Schedule due times, priority, and assignee"
         showBack={true}
       />
       <div className="rounded-3xl bg-white dark:bg-slate-800 p-6 sm:p-8 shadow-xl border border-slate-200 dark:border-slate-700">

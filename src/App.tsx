@@ -19,6 +19,7 @@ const AddMemoryModal = lazy(() => import('./components/modules/FamilyTimelineMod
 const MemoryDetailsModal = lazy(() => import('./components/modules/FamilyTimelineModule').then(m => ({ default: m.MemoryDetailsModal })));
 
 const ProfileSettingsShell = lazy(() => import('./components/profile/ProfileSettingsModule').then(m => ({ default: m.ProfileSettingsShell })));
+const FamilyHubModule = lazy(() => import('./components/modules/FamilyHubModule').then(m => ({ default: m.FamilyHubModule })));
 
 const CalendarScreen = lazy(() => import('./components/modules/CalendarModule').then(m => ({ default: m.CalendarScreen })));
 const AddEventModal = lazy(() => import('./components/modules/CalendarModule').then(m => ({ default: m.AddEventModal })));
@@ -194,9 +195,10 @@ const AppContent: React.FC = () => {
         return <AddMemoryModal />;
       case 'memory-details':
         return <MemoryDetailsModal />;
-      case 'user-profile':
-      case 'family-members':
       case 'family-hub':
+      case 'family-members':
+        return <FamilyHubModule />;
+      case 'user-profile':
       case 'settings':
       case 'privacy':
         return <ProfileSettingsShell />;

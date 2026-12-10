@@ -155,8 +155,8 @@ export const FamilyHubModule: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <PageHeader
-        title="Family Hub & Permissions"
-        subtitle="Manage your connected family household, individual accounts, invitation codes, and member roles"
+        title="Family Hub"
+        subtitle="Manage connected household members, invite codes, and roles"
       />
 
       {/* Logged-In User Identity Spotlight Banner */}

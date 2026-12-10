@@ -291,8 +291,8 @@ export const FamilyTimelineScreen: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Header Bar */}
       <PageHeader
-        title="Family Memories & Photo Albums"
-        subtitle="Organize photos into folders, chronicle family milestones, and relive cherished moments"
+        title="Family Timeline"
+        subtitle="Photo albums and family milestones"
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -868,8 +868,8 @@ export const AddMemoryModal: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       <PageHeader
-        title={editing ? 'Edit Family Memory' : 'Add Family Memory & Photos'}
-        subtitle="Chronicle vacations, celebrations, and milestones with photo albums"
+        title={editing ? 'Edit Memory' : 'New Memory'}
+        subtitle="Add photos, date, location, and album tags"
         showBack={true}
       />
 
@@ -1216,8 +1216,8 @@ export const MemoryDetailsModal: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto space-y-4">
       <PageHeader
-        title={mem.title}
-        subtitle={`Family Memory • ${mem.date} (${mem.year})`}
+        title="Memory Details"
+        subtitle={mem.album || 'Family Timeline'}
         showBack={true}
       />
 
@@ -1232,13 +1232,6 @@ export const MemoryDetailsModal: React.FC = () => {
             }}
             className="w-full h-full object-contain"
           />
-
-          <button
-            onClick={() => setActiveSubScreen('none')}
-            className="absolute top-4 right-4 p-2 rounded-full bg-slate-900/70 text-white hover:bg-slate-900 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
 
           {/* Left / Right Carousel Controls */}
           {imageUrls.length > 1 && (

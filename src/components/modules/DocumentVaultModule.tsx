@@ -127,8 +127,8 @@ export const DocumentVaultScreen: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Header Bar with Breadcrumb Navigation */}
       <PageHeader
-        title="Family Document Vault"
-        subtitle="Securely store, organize, and query passports, health insurance, deeds, and records"
+        title="Document Vault"
+        subtitle="Store, preview, and search household records"
         actions={
           <button
             onClick={() => navigateToSubScreen('upload-document')}
@@ -286,38 +286,38 @@ export const DocumentVaultScreen: React.FC = () => {
         />
       </div>
 
-      {/* Space Filter: All | Shared Family | Personal Private */}
+      {/* Space Filter: All | Family | Private */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
           <button
             onClick={() => setSpaceFilter('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
               spaceFilter === 'all'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                ? 'bg-brand-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            All Documents
+            All
           </button>
           <button
             onClick={() => setSpaceFilter('shared')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
               spaceFilter === 'shared'
-                ? 'bg-blue-600 text-white shadow-xs'
+                ? 'bg-brand-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            👨‍👩‍👧‍👦 Shared Family Vault
+            👨‍👩‍👧‍👦 Family
           </button>
           <button
             onClick={() => setSpaceFilter('personal')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
               spaceFilter === 'personal'
-                ? 'bg-amber-600 text-white shadow-xs'
+                ? 'bg-brand-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            🔒 My Private Vault
+            🔒 Private
           </button>
         </div>
 
@@ -594,8 +594,8 @@ export const UploadDocumentModal: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title="Upload Family Document"
-        subtitle="Store official IDs, medical reports, deeds, or educational certificates in private encrypted storage"
+        title="Upload Document"
+        subtitle="Store IDs, medical reports, or bills in private storage"
         showBack={true}
       />
 
@@ -864,8 +864,8 @@ export const DocumentDetailsModal: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       <PageHeader
-        title={doc.title}
-        subtitle={`${doc.category} Document • Uploaded ${doc.uploadDate} by ${doc.uploaderName}`}
+        title="Document Details"
+        subtitle={`${doc.category} • Uploaded ${doc.uploadDate}`}
         showBack={true}
       />
 
@@ -879,9 +879,11 @@ export const DocumentDetailsModal: React.FC = () => {
               {doc.fileType} • {doc.fileSize}
             </span>
           </div>
-          <button onClick={() => setActiveSubScreen('documents')} className="text-slate-400 hover:text-slate-600">
-            <X className="w-5 h-5" />
-          </button>
+          {doc.uploaderName && (
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Uploaded by <strong className="text-slate-700 dark:text-slate-200">{doc.uploaderName}</strong>
+            </span>
+          )}
         </div>
 
         <div className="mt-4 space-y-4">

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useHomeBrain } from '../../context/HomeBrainContext';
-import { LayoutDashboard, Bot, Clock, User, ShieldAlert, ChevronRight, LogIn, LayoutGrid, Users, Calendar } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, Bot, Clock, User, ChevronRight, LogIn, Users, Calendar } from 'lucide-react';
 import { InitialAvatar } from '../common/InitialAvatar';
 
 export const Sidebar: React.FC = () => {
@@ -28,7 +28,7 @@ export const Sidebar: React.FC = () => {
       key: 'dashboard',
       label: 'Dashboard',
       icon: LayoutDashboard,
-      description: 'Household Control Center',
+      description: 'Command Center & Activity',
       onClick: () => {
         setActiveTab('dashboard');
         setActiveSubScreen('none');
@@ -40,7 +40,7 @@ export const Sidebar: React.FC = () => {
       key: 'modules',
       label: 'Module Cards',
       icon: LayoutGrid,
-      description: 'Household Application Grid',
+      description: 'All 6 Household Modules',
       onClick: () => {
         setActiveTab('dashboard');
         setActiveSubScreen('none');
@@ -52,7 +52,7 @@ export const Sidebar: React.FC = () => {
       key: 'calendar',
       label: 'Family Calendar',
       icon: Calendar,
-      description: 'Schedules, RSVPs & AI',
+      description: 'Schedules & RSVPs',
       onClick: () => {
         setActiveSubScreen('calendar');
       },
@@ -84,17 +84,17 @@ export const Sidebar: React.FC = () => {
       key: 'family-hub',
       label: 'Family Hub',
       icon: Users,
-      description: 'Household Members & Roles',
+      description: 'Members, Invites & Roles',
       onClick: () => {
         setActiveSubScreen('family-hub');
       },
-      isActive: activeSubScreen === 'family-hub'
+      isActive: activeSubScreen === 'family-hub' || activeSubScreen === 'family-members'
     },
     {
       key: 'profile',
       label: 'Profile & Settings',
       icon: User,
-      description: 'Members, Privacy & Preferences',
+      description: 'Account, Theme & Security',
       onClick: () => {
         setActiveTab('profile');
         setActiveSubScreen('none');
@@ -159,26 +159,7 @@ export const Sidebar: React.FC = () => {
           );
         })}
 
-        {/* Safety & Defense Quick Link */}
-        <div className="pt-4">
-          <p className="px-3 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5">
-            Safety & Defense
-          </p>
-          <button
-            onClick={() => setActiveSubScreen('emergency')}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 ${
-              activeSubScreen === 'emergency'
-                ? 'bg-rose-600 text-white shadow-[0_0_20px_rgba(244,63,94,0.4)] font-bold border border-rose-400/40'
-                : 'text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 border border-transparent hover:border-rose-200 dark:hover:border-rose-500/20'
-            }`}
-          >
-            <ShieldAlert className={`w-5 h-5 animate-pulse ${activeSubScreen === 'emergency' ? 'text-white' : 'text-rose-600 dark:text-rose-500'}`} />
-            <div>
-              <div className={`text-sm font-bold ${activeSubScreen === 'emergency' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`}>Emergency SOS</div>
-              <div className={`text-[10px] ${activeSubScreen === 'emergency' ? 'text-rose-100' : 'text-slate-500 dark:text-slate-400'}`}>Location Alert & Hotline</div>
-            </div>
-          </button>
-        </div>
+        {/* Safety & Defense link removed — SOS Emergency stays always accessible in top Header */}
       </nav>
 
       {/* User Session Profile Dock */}

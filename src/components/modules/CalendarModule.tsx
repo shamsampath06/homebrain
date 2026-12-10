@@ -66,7 +66,7 @@ export const CalendarCard: React.FC = () => {
               <CalendarIcon className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white">Calendar & Events</h3>
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">Family Calendar</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{events.length} Scheduled Events</p>
             </div>
           </div>
@@ -167,8 +167,8 @@ export const CalendarScreen: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <PageHeader
-        title="Family Calendar & Schedules"
-        subtitle="Intelligent shared family scheduling with live synchronization and AI coordination"
+        title="Family Calendar"
+        subtitle="Shared family schedules, reminders, and RSVPs"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -212,37 +212,37 @@ export const CalendarScreen: React.FC = () => {
           ))}
         </div>
 
-        {/* Space Filter: All | Shared Family | Personal Schedule */}
+        {/* Space Filter: All | Family | Private */}
         <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
           <button
             onClick={() => setSpaceFilter('all')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
               spaceFilter === 'all'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'bg-brand-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            All Events
+            All
           </button>
           <button
             onClick={() => setSpaceFilter('shared')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
               spaceFilter === 'shared'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'bg-brand-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             👨‍👩‍👧‍👦 Family
           </button>
           <button
             onClick={() => setSpaceFilter('personal')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
               spaceFilter === 'personal'
-                ? 'bg-amber-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'bg-brand-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            🔒 Personal
+            🔒 Private
           </button>
         </div>
 
@@ -553,8 +553,8 @@ export const AddEventModal: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title={editing ? 'Edit Family Event' : 'Add New Family Event'}
-        subtitle="Schedule family appointments, birthdays, and milestones with real-time multi-account synchronization"
+        title={editing ? 'Edit Event' : 'Add Event'}
+        subtitle="Set date, time, reminders, and assigned family members"
         showBack={true}
       />
 
@@ -816,29 +816,24 @@ export const EventDetailsModal: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title={evt.title}
-        subtitle={`${evt.category} • ${evt.date} at ${evt.time}`}
+        title="Event Details"
+        subtitle={`${evt.category}${evt.isPersonal ? ' • Private' : ''}`}
         showBack={true}
       />
 
       <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl border border-slate-200 dark:border-slate-700 space-y-5">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-              {evt.category}
+        <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-700">
+          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+            {evt.category}
+          </span>
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${pBadge.badgeClass}`}>
+            {pBadge.icon} {pBadge.label}
+          </span>
+          {evt.isPersonal && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+              🔒 Private
             </span>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${pBadge.badgeClass}`}>
-              {pBadge.icon} {pBadge.label}
-            </span>
-            {evt.isPersonal && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                🔒 Private
-              </span>
-            )}
-          </div>
-          <button onClick={() => setActiveSubScreen('calendar')} className="text-slate-400 hover:text-slate-600">
-            <X className="w-5 h-5" />
-          </button>
+          )}
         </div>
 
         <div>

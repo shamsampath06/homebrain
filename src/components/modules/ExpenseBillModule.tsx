@@ -29,7 +29,7 @@ export const ExpenseCard: React.FC = () => {
               <DollarSign className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white">Expense & Bill Intelligence</h3>
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">Expenses & Bills</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">Household Financial Overview</p>
             </div>
           </div>
@@ -96,8 +96,8 @@ export const ExpenseDashboardScreen: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <PageHeader
-        title="Expense & Bill Intelligence"
-        subtitle="Monitor family spending, categorize household budget, and track due bills"
+        title="Expenses & Bills"
+        subtitle="Track household spending and upcoming bills"
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -116,37 +116,37 @@ export const ExpenseDashboardScreen: React.FC = () => {
         }
       />
 
-      {/* Space Toggle: Family Shared vs Personal */}
-      <div className="flex p-1 rounded-2xl bg-brand-50 dark:bg-slate-800 border border-brand-200 dark:border-slate-700 w-fit">
+      {/* Space Filter: All | Family | Private */}
+      <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-fit">
         <button
           onClick={() => setSpaceFilter('all')}
-          className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
+          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
             spaceFilter === 'all'
-              ? 'bg-amber-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          All Expenses
+          All
         </button>
         <button
           onClick={() => setSpaceFilter('shared')}
-          className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
+          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
             spaceFilter === 'shared'
-              ? 'bg-amber-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          👨‍👩‍👧‍👦 Shared Family
+          👨‍👩‍👧‍👦 Family
         </button>
         <button
           onClick={() => setSpaceFilter('personal')}
-          className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
+          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
             spaceFilter === 'personal'
-              ? 'bg-amber-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-brand-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          🔒 Private Personal
+          🔒 Private
         </button>
       </div>
 
@@ -284,8 +284,8 @@ export const AddExpenseModal: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title={editing ? 'Edit Household Expense' : 'Record New Household Expense'}
-        subtitle="Log transactions, assign category allocations, and track payer details"
+        title={editing ? 'Edit Expense' : 'Add Expense'}
+        subtitle="Log amount, category, date, and payer"
         showBack={true}
       />
 
@@ -433,8 +433,8 @@ export const BillManagementScreen: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <PageHeader
-        title="Household Bill Management Tracker"
-        subtitle="Track electricity, water, internet, and recurring bills across billing cycles"
+        title="Bills"
+        subtitle="Track due dates and mark recurring bills paid"
         actions={
           <button
             onClick={() => setShowAddBill(!showAddBill)}

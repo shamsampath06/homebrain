@@ -301,14 +301,14 @@ export const AIChatScreen: React.FC = () => {
       {/* AI Header */}
       <div className="p-3.5 sm:p-4 sm:px-6 bg-gradient-to-r from-brand-600 via-brand-500 to-amber-500 text-white flex items-center justify-between shadow-md shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl overflow-hidden shadow-sm ring-1 ring-white/30 flex-shrink-0 bg-slate-900">
-            <img src="/homebrain-logo.jpg" alt="HomeBrain Logo" className="w-full h-full object-cover" />
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white/15 ring-1 ring-white/30 flex items-center justify-center shrink-0">
+            <Bot className="w-5 h-5 text-white" />
           </div>
           <div className="min-w-0">
             <h2 className="font-bold text-sm sm:text-base flex items-center gap-1.5 truncate">
-              HomeBrain Multimodal AI <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+              HomeBrain AI <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
             </h2>
-            <p className="text-[11px] sm:text-xs text-brand-100 truncate">Live RAG grounded in your family records</p>
+            <p className="text-[11px] sm:text-xs text-brand-100 truncate">Assistant grounded in your family records</p>
           </div>
         </div>
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useHomeBrain } from '../../context/HomeBrainContext';
-import { Bell, ShieldAlert, Sun, Moon, Sparkles, User as UserIcon, Search, Command, LogIn, Users, Home, AlertTriangle } from 'lucide-react';
+import { Bell, ShieldAlert, Sun, Moon, Search, AlertTriangle } from 'lucide-react';
 import { InitialAvatar } from '../common/InitialAvatar';
 import { formatIndiaDateTime } from '../../lib/display';
 
@@ -62,7 +62,7 @@ export const Header: React.FC = () => {
             <img
               src="/homebrain-logo.jpg"
               alt="HomeBrain Logo"
-              className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl object-cover ring-1 ring-cyan-400/40 shadow-sm shrink-0"
+              className="lg:hidden w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl object-cover ring-1 ring-cyan-400/40 shadow-sm shrink-0"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -70,11 +70,6 @@ export const Header: React.FC = () => {
                   <span>{getGreeting()}, {currentUser?.name ? currentUser.name.split(' ')[0] : 'Family'}</span>
                   <span className="animate-bounce inline-block">👋</span>
                 </h1>
-                {currentUser?.relation && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800 hidden xs:inline-block">
-                    {currentUser.relation} • {currentUser.role}
-                  </span>
-                )}
               </div>
               <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[140px] xs:max-w-[200px] sm:max-w-none">
                 {currentDate}
@@ -84,16 +79,6 @@ export const Header: React.FC = () => {
 
           {/* Header Quick Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Family Hub Shortcut Pill */}
-            <button
-              onClick={() => navigateToSubScreen('family-hub')}
-              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#141C2E] hover:bg-brand-50 dark:hover:bg-[#1A243B] border border-[#eee3c5] dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-sm"
-              title="Open Family Hub & Manage Members"
-            >
-              <Users className="w-3.5 h-3.5 text-brand-500" />
-              <span className="truncate max-w-[120px]">{currentUser?.familyName || 'Family Hub'}</span>
-            </button>
-
             {/* Spotlight Command Palette Trigger */}
             <button
               onClick={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}
@@ -117,22 +102,13 @@ export const Header: React.FC = () => {
               <span className="hidden sm:inline">SOS Emergency</span>
             </button>
 
-            {/* Dark Mode Toggle */}
+            {/* Dark Mode Toggle (desktop; mobile uses Profile -> Preferences) */}
             <button
               onClick={toggleDarkMode}
-              className="p-1.5 sm:p-2.5 rounded-xl bg-white dark:bg-[#141C2E] hover:bg-brand-50 dark:hover:bg-[#1A243B] border border-[#eee3c5] dark:border-white/10 text-slate-600 dark:text-slate-300 transition-colors shrink-0"
+              className="hidden lg:flex p-2.5 rounded-xl bg-white dark:bg-[#141C2E] hover:bg-brand-50 dark:hover:bg-[#1A243B] border border-[#eee3c5] dark:border-white/10 text-slate-600 dark:text-slate-300 transition-colors shrink-0"
               title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
-              {isDarkMode ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400" />}
-            </button>
-
-            {/* Quick Login / Account Switch Screen Trigger */}
-            <button
-              onClick={() => navigateToSubScreen('login')}
-              className="p-1.5 sm:p-2.5 rounded-xl bg-white dark:bg-[#141C2E] hover:bg-brand-50 dark:hover:bg-[#1A243B] border border-[#eee3c5] dark:border-white/10 text-brand-700 dark:text-cyan-400 hover:text-brand-600 dark:hover:text-cyan-300 transition-colors shrink-0"
-              title="Open Sign In / Account Switcher"
-            >
-              <LogIn className="w-4 h-4" />
+              {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-500" />}
             </button>
 
             {/* Notifications Dropdown */}
@@ -204,10 +180,10 @@ export const Header: React.FC = () => {
               )}
             </div>
 
-            {/* User Profile Quick Avatar */}
+            {/* User Profile Quick Avatar (mobile only; desktop uses Sidebar card) */}
             <button
               onClick={() => navigateToSubScreen('user-profile')}
-              className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700 hover:opacity-80 transition-opacity"
+              className="lg:hidden flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700 hover:opacity-80 transition-opacity"
             >
               <InitialAvatar name={currentUser?.name || 'User'} className="w-9 h-9 ring-2 ring-brand-500/30" />
             </button>

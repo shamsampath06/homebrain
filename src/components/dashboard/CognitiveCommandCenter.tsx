@@ -206,27 +206,22 @@ Standard Single-Doc RAG        & 78.4\\% & 14.1\\% & 0.741 & Unenforced \\\\
         <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-60 h-60 bg-brand-100/40 dark:bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl overflow-hidden shadow-lg shadow-cyan-500/25 ring-2 ring-cyan-400/40 shrink-0">
-              <img src="/homebrain-logo.jpg" alt="HomeBrain Logo" className="w-full h-full object-cover" />
+          <div>
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/70 text-brand-800 dark:text-brand-300 border border-brand-200 dark:border-brand-800 text-[10px] font-mono uppercase tracking-widest font-bold flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                HomeBrain OS v2.0 • Telemetry Active
+              </span>
+              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                Database Synchronization: Live
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/70 text-brand-800 dark:text-brand-300 border border-brand-200 dark:border-brand-800 text-[10px] font-mono uppercase tracking-widest font-bold flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                  HomeBrain OS v2.0 • Telemetry Active
-                </span>
-                <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                  Database Synchronization: Live
-                </span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                Autonomous Cognitive Command Center
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl mt-0.5">
-                Live neural multi-pipeline synthesis cross-referencing clinical schedules, financial burn rates, predictive restock velocity, and household entity graphs.
-              </p>
-            </div>
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+              Autonomous Cognitive Command Center
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl mt-0.5">
+              Live neural multi-pipeline synthesis cross-referencing clinical schedules, financial burn rates, predictive restock velocity, and household entity graphs.
+            </p>
           </div>
 
           <div className="flex items-center gap-2 self-stretch sm:self-auto">
@@ -248,61 +243,10 @@ Standard Single-Doc RAG        & 78.4\\% & 14.1\\% & 0.741 & Unenforced \\\\
             </button>
           </div>
         </div>
-
-        {/* Real-time Synapse Counters */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 mt-6 pt-5 border-t border-[#eadfbe] dark:border-slate-800">
-          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
-          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Family Members</p>
-          <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{membersWithData.length} Profiles</p>
-          <span className="text-[9px] text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-0.5">
-              <CheckCircle2 className="w-2.5 h-2.5" /> Connected Entities
-            </span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
-            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Events & Tasks</p>
-            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{events.length + reminders.length} Total</p>
-            <span className="text-[9px] text-brand-700 dark:text-brand-400 font-semibold flex items-center gap-0.5">
-              <Clock className="w-2.5 h-2.5" /> Calendar & Chores
-            </span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
-            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Clinical Doses</p>
-            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{medicines.length} Prescriptions</p>
-            <span className={`text-[9px] font-semibold ${adherenceMetrics.score >= 80 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
-              {adherenceMetrics.score}% Adherence
-            </span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
-            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Burn Rate</p>
-            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{formatINR(financialMetrics.burnRate)}</p>
-            <span className="text-[9px] text-slate-600 dark:text-slate-400 font-semibold">
-              {financialMetrics.unpaidCount} Pending Bills
-            </span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
-            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Pantry Urgency</p>
-            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{groceryVelocity.pendingCount} Items</p>
-            <span className={`text-[9px] font-semibold ${groceryVelocity.pendingCount > 5 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-              {groceryVelocity.depletionRatio}% Depleted
-            </span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
-            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Vault Records</p>
-            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{documents.length} Files</p>
-            <span className="text-[9px] text-purple-700 dark:text-purple-400 font-semibold">
-              Indexed OCR / Text
-            </span>
-          </div>
-        </div>
       </div>
 
-      {/* Quick Demo Family Banner if under-populated */}
-      {membersWithData.length < 2 && (
+      {/* Quick Demo Family Banner only in Demo Mode */}
+      {(currentUser?.familyId === 'demo-family-kumar' || String(currentUser?.id || '').startsWith('demo-')) && membersWithData.length < 2 && (
         <div className="p-4 rounded-3xl bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-brand-500/10 border border-purple-200 dark:border-purple-800/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-2xl bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-400">

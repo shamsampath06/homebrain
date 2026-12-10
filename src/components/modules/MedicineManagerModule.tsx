@@ -73,8 +73,8 @@ export const MedicineManagerScreen: React.FC = () => {
 
       {/* Header */}
       <PageHeader
-        title="Medicine Schedule Manager"
-        subtitle="Track family member dosage schedules, set timing reminders, and view clinical logs"
+        title="Medicine Manager"
+        subtitle="Family dosage schedules and taken/missed logs"
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -222,8 +222,8 @@ export const AddMedicineModal: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title={editing ? 'Edit Medicine Schedule' : 'Add Medicine Schedule'}
-        subtitle="Schedule family member prescriptions, dosage amounts, and timings"
+        title={editing ? 'Edit Medicine' : 'Add Medicine'}
+        subtitle="Set member, dosage, timing, and frequency"
         showBack={true}
       />
 
@@ -335,8 +335,8 @@ export const MedicineHistoryScreen: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <PageHeader
-        title="Medicine Activity Log"
-        subtitle="Verification history of taken and missed household prescription doses"
+        title="Dose History"
+        subtitle="Log of taken and missed prescription doses"
         showBack={true}
       />
 

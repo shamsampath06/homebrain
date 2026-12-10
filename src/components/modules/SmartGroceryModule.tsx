@@ -18,7 +18,7 @@ export const GroceryCard: React.FC = () => {
               <ShoppingCart className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white">Smart Grocery List</h3>
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">Grocery List</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{pending.length} Items Needed</p>
             </div>
           </div>
@@ -88,8 +88,8 @@ export const GroceryListScreen: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <PageHeader
-        title="Shared Family Grocery List"
-        subtitle="Real-time grocery list preventing duplicate purchases across family members"
+        title="Grocery List"
+        subtitle="Shared pantry items and restock tracking"
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -253,8 +253,8 @@ export const AddGroceryModal: React.FC = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       <PageHeader
-        title={editing ? 'Edit Grocery Requirement' : 'Add Grocery Requirement'}
-        subtitle="Specify item, pantry category, and package quantities"
+        title={editing ? 'Edit Grocery Item' : 'Add Grocery Item'}
+        subtitle="Set item name, category, and quantity"
         showBack={true}
       />
 
@@ -341,8 +341,8 @@ export const GroceryHistoryScreen: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <PageHeader
-        title="Grocery Purchase History Log"
-        subtitle="Auditable record of fulfilled items, buyers, and transaction timestamps"
+        title="Purchase History"
+        subtitle="Record of purchased grocery items and buyers"
         showBack={true}
       />
 

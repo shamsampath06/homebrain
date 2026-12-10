@@ -1,11 +1,11 @@
 import React from 'react';
 import { useHomeBrain, MainTab } from '../../context/HomeBrainContext';
-import { LayoutDashboard, Bot, Clock, User, LayoutGrid, Calendar } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, Bot, Clock, User, Calendar } from 'lucide-react';
 
 export const MobileNav: React.FC = () => {
   const { activeTab, setActiveTab, activeSubScreen, setActiveSubScreen, dashboardView, setDashboardView } = useHomeBrain();
 
-  const handleDashboardClick = () => {
+  const handleHomeClick = () => {
     setActiveTab('dashboard');
     setActiveSubScreen('none');
     setDashboardView('command-center');
@@ -22,22 +22,19 @@ export const MobileNav: React.FC = () => {
     setActiveSubScreen('none');
   };
 
-  const isCommandActive = activeTab === 'dashboard' && activeSubScreen === 'none' && dashboardView === 'command-center';
-  const isModulesActive = activeTab === 'dashboard' && activeSubScreen === 'none' && dashboardView === 'modules';
-
   const navItems = [
     {
-      id: 'dashboard',
-      label: 'Dashboard',
+      id: 'home',
+      label: 'Home',
       icon: LayoutDashboard,
-      isActive: isCommandActive,
-      onClick: handleDashboardClick
+      isActive: activeTab === 'dashboard' && activeSubScreen === 'none' && dashboardView === 'command-center',
+      onClick: handleHomeClick
     },
     {
       id: 'modules',
       label: 'Cards',
       icon: LayoutGrid,
-      isActive: isModulesActive,
+      isActive: activeTab === 'dashboard' && activeSubScreen === 'none' && dashboardView === 'modules',
       onClick: handleModulesClick
     },
     {
