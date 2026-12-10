@@ -109,7 +109,7 @@ export const Sidebar: React.FC = () => {
       <div className="absolute inset-y-0 right-0 w-px bg-gradient-to-b from-transparent via-cyan-400/20 to-transparent pointer-events-none" />
 
       {/* Brand Logo */}
-      <div className="p-6 border-b border-white/10">
+      <div className="p-6 border-b border-[#eee3c5] dark:border-white/10">
         <div className="flex items-center gap-3">
           <img
             src="/homebrain-logo.jpg"
@@ -118,16 +118,16 @@ export const Sidebar: React.FC = () => {
           />
           <div>
             <h2 className="text-lg font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5 font-mono">
-              HomeBrain <span className="text-[10px] uppercase font-mono font-extrabold px-1.5 py-0.5 rounded bg-brand-500/20 text-brand-300 border border-brand-500/30">OS</span>
+              HomeBrain <span className="text-[10px] uppercase font-mono font-extrabold px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-500/20 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-500/30">OS</span>
             </h2>
-            <p className="text-[10px] font-mono tracking-tight text-cyan-300/80">Cognitive Ecosystem</p>
+            <p className="text-[10px] font-mono tracking-tight text-brand-700 dark:text-cyan-300/80 font-semibold">Cognitive Ecosystem</p>
           </div>
         </div>
       </div>
 
       {/* Main Navigation Tabs */}
       <nav className="flex-1 px-3 py-5 space-y-1.5 overflow-y-auto">
-        <p className="px-3 text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest mb-1.5">
+        <p className="px-3 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5">
           Navigation
         </p>
 
@@ -149,7 +149,7 @@ export const Sidebar: React.FC = () => {
                 <Icon className={`w-5 h-5 transition-transform group-hover:scale-110 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-cyan-400'}`} />
                 <div>
                   <div className="text-sm font-bold">{item.label}</div>
-                  <div className={`text-[10px] ${isActive ? 'text-cyan-100 font-medium' : 'text-slate-400'}`}>
+                  <div className={`text-[10px] ${isActive ? 'text-cyan-100 font-medium' : 'text-slate-500 dark:text-slate-400'}`}>
                     {item.description}
                   </div>
                 </div>
@@ -161,7 +161,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Safety & Defense Quick Link */}
         <div className="pt-4">
-          <p className="px-3 text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest mb-1.5">
+          <p className="px-3 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5">
             Safety & Defense
           </p>
           <button
@@ -169,13 +169,13 @@ export const Sidebar: React.FC = () => {
             className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 ${
               activeSubScreen === 'emergency'
                 ? 'bg-rose-600 text-white shadow-[0_0_20px_rgba(244,63,94,0.4)] font-bold border border-rose-400/40'
-                : 'text-slate-300 hover:bg-rose-950/40 hover:text-rose-300 border border-transparent hover:border-rose-500/20'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 border border-transparent hover:border-rose-200 dark:hover:border-rose-500/20'
             }`}
           >
-            <ShieldAlert className="w-5 h-5 text-rose-500 animate-pulse" />
+            <ShieldAlert className={`w-5 h-5 animate-pulse ${activeSubScreen === 'emergency' ? 'text-white' : 'text-rose-600 dark:text-rose-500'}`} />
             <div>
-              <div className="text-sm font-bold text-rose-400">Emergency SOS</div>
-              <div className="text-[10px] text-slate-400">Location Alert & Hotline</div>
+              <div className={`text-sm font-bold ${activeSubScreen === 'emergency' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`}>Emergency SOS</div>
+              <div className={`text-[10px] ${activeSubScreen === 'emergency' ? 'text-rose-100' : 'text-slate-500 dark:text-slate-400'}`}>Location Alert & Hotline</div>
             </div>
           </button>
         </div>
@@ -194,12 +194,12 @@ export const Sidebar: React.FC = () => {
               <p className="text-xs font-black text-slate-900 dark:text-white truncate group-hover:text-brand-700 dark:group-hover:text-cyan-300 transition-colors">
                 {currentUser?.name || 'User'}
               </p>
-              <p className="text-[10px] text-slate-400 truncate">
-                {currentUser?.relation || 'Member'} • <span className="text-brand-600 dark:text-cyan-400 font-bold">{currentUser?.role || 'Member'}</span>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                {currentUser?.relation || 'Member'} • <span className="text-brand-700 dark:text-cyan-400 font-bold">{currentUser?.role || 'Member'}</span>
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-500 shrink-0 group-hover:text-white transition-colors" />
+          <ChevronRight className="w-4 h-4 text-slate-500 shrink-0 group-hover:text-brand-700 dark:group-hover:text-white transition-colors" />
         </div>
 
         {/* Dedicated Switch Account / Login Screen Button */}

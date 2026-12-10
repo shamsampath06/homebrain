@@ -14,6 +14,28 @@
     color-scheme: light;
   }
 
+  .dark input,
+  .dark textarea,
+  .dark select {
+    color-scheme: dark;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select {
+    @apply bg-white text-slate-900 border-slate-200 placeholder:text-slate-400 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700 dark:placeholder:text-slate-500;
+  }
+
+  select option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
+  .dark select option {
+    background-color: #0f172a;
+    color: #f1f5f9;
+  }
+
   html, body {
     margin: 0;
     padding: 0;
@@ -51,7 +73,7 @@
   }
 
   .theme-input {
-    @apply bg-white text-slate-900 border border-[#eadfbe] placeholder:text-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15;
+    @apply bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-[#eadfbe] dark:border-slate-700 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15;
   }
 }
 

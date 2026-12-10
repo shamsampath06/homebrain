@@ -915,7 +915,7 @@ export const AddMemoryModal: React.FC = () => {
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${
                     album === popAlbum
                       ? 'bg-amber-500 text-white font-bold'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                      : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
                   }`}
                 >
                   📁 {popAlbum}
@@ -1018,7 +1018,7 @@ export const AddMemoryModal: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAddDirectUrl}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-semibold hover:bg-slate-200"
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-600"
               >
                 Add URL
               </button>
@@ -1344,7 +1344,7 @@ export const MemoryDetailsModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveSubScreen('none')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors"
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
               Close
             </button>

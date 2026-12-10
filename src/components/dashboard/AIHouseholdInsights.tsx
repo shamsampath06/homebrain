@@ -4,7 +4,7 @@ import { Sparkles, Pill, AlertTriangle, AlertCircle, ShoppingCart, CreditCard, S
 import { formatINR } from '../../lib/display';
 
 export const AIHouseholdInsights: React.FC = () => {
-  const { medicines, medicineLogs, bills, expenses, groceries, documents, navigateToSubScreen } = useHomeBrain();
+  const { medicines, medicineLogs, bills, expenses, groceries, documents, navigateToSubScreen, setActiveTab } = useHomeBrain();
 
   // 1. Clinical Adherence
   const totalMeds = (medicines || []).length;
@@ -26,7 +26,7 @@ export const AIHouseholdInsights: React.FC = () => {
   });
 
   return (
-    <div className="spatial-card p-6 bg-gradient-to-br from-brand-50/60 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-850 dark:to-brand-950/30 border-brand-200/80 dark:border-brand-900/50">
+    <div className="spatial-card p-6 bg-gradient-to-br from-brand-50/60 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-brand-950/30 border-brand-200/80 dark:border-brand-900/50">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-600 text-white shadow-md shadow-brand-500/25">
@@ -46,7 +46,10 @@ export const AIHouseholdInsights: React.FC = () => {
         </div>
 
         <button
-          onClick={() => navigateToSubScreen('none')}
+          onClick={() => {
+            setActiveTab('ai');
+            navigateToSubScreen('none');
+          }}
           className="text-xs font-bold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1"
         >
           <span>Ask HomeBrain</span>

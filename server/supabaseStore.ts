@@ -710,7 +710,7 @@ function prepareDbPayload(dbTable: string, familyId: string, item: Record<string
     out.category = out.category || 'General';
     out.members_involved = Array.isArray(out.members_involved) ? out.members_involved : ['Family'];
     out.reminder = out.reminder !== undefined ? Boolean(out.reminder) : true;
-    out.recurring = out.recurring || 'None';
+    out.recurring = out.recurring && String(out.recurring) !== 'undefined' ? out.recurring : 'None';
     out.is_personal = Boolean(out.is_personal);
   } else if (dbTable === 'reminders') {
     out.title = out.title || 'Reminder';
@@ -719,13 +719,13 @@ function prepareDbPayload(dbTable: string, familyId: string, item: Record<string
     out.completed = Boolean(out.completed);
     out.assigned_member_name = out.assigned_member_name || 'Family';
     out.is_personal = Boolean(out.is_personal);
-    // Normalize date_time into valid ISO/timestamptz
+    // Normalize date_time into valid ISO/timestamptz (treat naive local times as Asia/Kolkata +05:30)
     if (out.date_time) {
       const s = String(out.date_time).trim();
-      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) {
-        out.date_time = `${s.replace(' ', 'T')}:00Z`;
+      if (/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}$/.test(s)) {
+        out.date_time = `${s.replace(' ', 'T')}:00+05:30`;
       } else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-        out.date_time = `${s}T09:00:00Z`;
+        out.date_time = `${s}T09:00:00+05:30`;
       }
     } else {
       out.date_time = new Date().toISOString();
@@ -871,11 +871,36 @@ export async function patchTableRowDb(
     body[sk] = v;
   }
 
+  // Strip invalid non-UUID foreign keys so partial updates never crash Postgres
+  for (const fk of ['user_id', 'assigned_member_id', 'grocery_id', 'medicine_id', 'session_id', 'initiated_by', 'recipient_user_id']) {
+    if (fk in body && body[fk] !== null && !UUID_REGEX.test(String(body[fk]))) {
+      delete body[fk];
+    }
+  }
+
+  // Convert empty string dates to null (nullable) or omit (required) so Postgres DATE never throws
+  for (const nullableDate of ['expiry_date', 'end_date', 'paid_date', 'birthday']) {
+    if (body[nullableDate] === '') body[nullableDate] = null;
+  }
+  for (const reqDate of ['date', 'due_date', 'start_date', 'upload_date']) {
+    if (body[reqDate] === '') delete body[reqDate];
+  }
+
+  if (dbTable === 'events' && 'recurring' in body) {
+    body.recurring = body.recurring && String(body.recurring) !== 'undefined' ? body.recurring : 'None';
+  }
+
   if (dbTable === 'reminders' && body.date_time) {
     const s = String(body.date_time).trim();
-    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) {
-      body.date_time = `${s.replace(' ', 'T')}:00Z`;
+    if (/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}$/.test(s)) {
+      body.date_time = `${s.replace(' ', 'T')}:00+05:30`;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      body.date_time = `${s}T09:00:00+05:30`;
     }
+  }
+
+  if (Object.keys(body).length === 0) {
+    return camelizeRow(existing);
   }
 
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -1036,6 +1061,52 @@ export async function joinHouseholdDb(
     relation,
     role: safeRole(role)
   };
+}
+
+export async function updateUserProfileDb(
+  userId: string,
+  familyId: string,
+  patch: Record<string, any>
+): Promise<any> {
+  if (!isSupabaseBackendReady() || !UUID_REGEX.test(userId)) {
+    return { id: userId, ...patch };
+  }
+  const admin = getSupabaseAdmin();
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const clean = sanitizeForPg(patch || {});
+  const profilePatch: Record<string, any> = { updated_at: new Date().toISOString() };
+  if (typeof clean.name === 'string' && clean.name.trim()) profilePatch.name = clean.name.trim();
+  if (typeof clean.relation === 'string') profilePatch.relation = clean.relation.trim();
+  if (typeof clean.phone === 'string') profilePatch.phone = clean.phone.trim();
+  if (typeof clean.avatar === 'string' || typeof clean.avatarUrl === 'string' || typeof clean.avatar_url === 'string') {
+    profilePatch.avatar_url = clean.avatar || clean.avatarUrl || clean.avatar_url;
+  }
+  if (typeof clean.familyName === 'string' && clean.familyName.trim()) {
+    profilePatch.family_name = clean.familyName.trim();
+  }
+
+  const { data, error } = await admin
+    .from('profiles')
+    .update(profilePatch)
+    .eq('id', userId)
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Supabase profile update failed: ${error.message}`);
+  }
+
+  // Keep corresponding family_members row in sync if present
+  const memberSync: Record<string, any> = {};
+  if (profilePatch.name) memberSync.name = profilePatch.name;
+  if (profilePatch.relation) memberSync.relation = profilePatch.relation;
+  if (typeof profilePatch.phone === 'string') memberSync.phone = profilePatch.phone;
+  if (profilePatch.avatar_url) memberSync.avatar = profilePatch.avatar_url;
+  if (Object.keys(memberSync).length > 0) {
+    await admin.from('family_members').update(memberSync).eq('family_id', safeFamId).eq('user_id', userId);
+  }
+
+  return data ? camelizeRow(data) : { id: userId, ...patch };
 }
 
 export async function updateMemberRoleDb(familyId: string, memberId: string, newRole: string): Promise<void> {

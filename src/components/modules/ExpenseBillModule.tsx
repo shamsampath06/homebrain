@@ -65,7 +65,7 @@ export const ExpenseCard: React.FC = () => {
         </button>
         <button
           onClick={() => navigateToSubScreen('bill-management')}
-          className="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1"
+          className="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1"
         >
           <CreditCard className="w-4 h-4 text-amber-500" /> Manage Bills
         </button>
@@ -123,7 +123,7 @@ export const ExpenseDashboardScreen: React.FC = () => {
           className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
             spaceFilter === 'all'
               ? 'bg-amber-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           All Expenses
@@ -133,7 +133,7 @@ export const ExpenseDashboardScreen: React.FC = () => {
           className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
             spaceFilter === 'shared'
               ? 'bg-amber-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           👨‍👩‍👧‍👦 Shared Family
@@ -143,7 +143,7 @@ export const ExpenseDashboardScreen: React.FC = () => {
           className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
             spaceFilter === 'personal'
               ? 'bg-amber-500 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           🔒 Private Personal
@@ -198,50 +198,50 @@ export const ExpenseDashboardScreen: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-2.5">
-          {filteredExpenses.map(exp => (
-            <div
-              key={exp.id}
-              className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-700/40 flex items-center justify-between"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">{exp.title}</p>
-                  {exp.isPersonal ? (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-                      🔒 Personal
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                      👨‍👩‍👧‍👦 Family
-                    </span>
-                  )}
+            {filteredExpenses.map(exp => (
+              <div
+                key={exp.id}
+                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-700/40 flex items-center justify-between"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">{exp.title}</p>
+                    {exp.isPersonal ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
+                        🔒 Personal
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                        👨‍👩‍👧‍👦 Family
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {exp.date} • Paid by <span className="font-semibold text-slate-700 dark:text-slate-300">{exp.payer}</span> • Category: {exp.category}
+                  </p>
+                  {exp.description && <p className="text-xs text-slate-400 mt-0.5">{exp.description}</p>}
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
-                  {exp.date} • Paid by <span className="font-semibold text-slate-700 dark:text-slate-300">{exp.payer}</span> • Category: {exp.category}
-                </p>
-                {exp.description && <p className="text-xs text-slate-400 mt-0.5">{exp.description}</p>}
-              </div>
 
-              <div className="flex items-center gap-3">
-                <span className="text-base font-black text-slate-900 dark:text-white">{formatINR(exp.amount)}</span>
-                <button
-                  onClick={() => navigateToSubScreen('edit-expense', exp.id)}
-                  className="text-xs text-brand-600 hover:underline"
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={() => {
-                    if (window.confirm(`Delete ${exp.title}?`)) deleteExpense(exp.id);
-                  }}
-                  className="text-xs text-rose-500 hover:underline"
-                >
-                  Delete
-                </button>
+                <div className="flex items-center gap-3">
+                  <span className="text-base font-black text-slate-900 dark:text-white">{formatINR(exp.amount)}</span>
+                  <button
+                    onClick={() => navigateToSubScreen('edit-expense', exp.id)}
+                    className="text-xs text-brand-600 hover:underline"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`Delete ${exp.title}?`)) deleteExpense(exp.id);
+                    }}
+                    className="text-xs text-rose-500 hover:underline"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
         )}
       </div>
     </div>
@@ -291,111 +291,111 @@ export const AddExpenseModal: React.FC = () => {
 
       <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-200 dark:border-slate-700">
         <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Expense Title</label>
-          <input
-            type="text"
-            required
-            placeholder="e.g. Monthly Supermarket Shopping, Gas Refill"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Amount (₹)</label>
-            <input
-              type="number"
-              required
-              step="0.01"
-              placeholder="e.g. 150.00"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm font-semibold"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Category</label>
-            <select
-              value={category}
-              onChange={e => setCategory(e.target.value as ExpenseCategory)}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
-            >
-              <option value="Groceries">Groceries</option>
-              <option value="Utilities">Utilities (Electricity, Water, Gas)</option>
-              <option value="Healthcare">Healthcare & Pharmacy</option>
-              <option value="Education">Education & Books</option>
-              <option value="Shopping">Shopping</option>
-              <option value="Dining">Dining Out</option>
-              <option value="Maintenance">Maintenance</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
-            <input
-              type="date"
-              required
-              value={date}
-              onChange={e => setDate(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Payer</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Expense Title</label>
             <input
               type="text"
               required
-              value={payer}
-              onChange={e => setPayer(e.target.value)}
+              placeholder="e.g. Monthly Supermarket Shopping, Gas Refill"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
             />
           </div>
-        </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Description / Notes</label>
-          <input
-            type="text"
-            placeholder="e.g. Purchased at Whole Foods"
-            value={description}
-            onChange={e => setDescription(e.target.value)}
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
-          />
-        </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Amount (₹)</label>
+              <input
+                type="number"
+                required
+                step="0.01"
+                placeholder="e.g. 150.00"
+                value={amount}
+                onChange={e => setAmount(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm font-semibold"
+              />
+            </div>
 
-        <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 pt-1 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isPersonal}
-            onChange={e => setIsPersonal(e.target.checked)}
-            className="rounded text-amber-500 focus:ring-amber-500 w-4 h-4"
-          />
-          <span>🔒 Keep Private (Personal expense - only visible in my account)</span>
-        </label>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Category</label>
+              <select
+                value={category}
+                onChange={e => setCategory(e.target.value as ExpenseCategory)}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
+              >
+                <option value="Groceries">Groceries</option>
+                <option value="Utilities">Utilities (Electricity, Water, Gas)</option>
+                <option value="Healthcare">Healthcare & Pharmacy</option>
+                <option value="Education">Education & Books</option>
+                <option value="Shopping">Shopping</option>
+                <option value="Dining">Dining Out</option>
+                <option value="Maintenance">Maintenance</option>
+              </select>
+            </div>
+          </div>
 
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
-          <button
-            type="button"
-            onClick={() => setActiveSubScreen('expense')}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-md"
-          >
-            {editing ? 'Save Changes' : 'Save Expense'}
-          </button>
-        </div>
-      </form>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={e => setDate(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Payer</label>
+              <input
+                type="text"
+                required
+                value={payer}
+                onChange={e => setPayer(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Description / Notes</label>
+            <input
+              type="text"
+              placeholder="e.g. Purchased at Whole Foods"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 text-sm"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 pt-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isPersonal}
+              onChange={e => setIsPersonal(e.target.checked)}
+              className="rounded text-amber-500 focus:ring-amber-500 w-4 h-4"
+            />
+            <span>🔒 Keep Private (Personal expense - only visible in my account)</span>
+          </label>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setActiveSubScreen('expense')}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-md"
+            >
+              {editing ? 'Save Changes' : 'Save Expense'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
@@ -488,21 +488,19 @@ export const BillManagementScreen: React.FC = () => {
         {bills.map(b => (
           <div
             key={b.id}
-            className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
-              b.isPaid
-                ? 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 opacity-70'
-                : 'bg-white dark:bg-slate-800 border-amber-200 dark:border-amber-900/60 shadow-sm'
-            }`}
+            className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${b.isPaid
+              ? 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 opacity-70'
+              : 'bg-white dark:bg-slate-800 border-amber-200 dark:border-amber-900/60 shadow-sm'
+              }`}
           >
             <div>
               <div className="flex items-center gap-2">
                 <p className="font-bold text-sm text-slate-900 dark:text-white">{b.title}</p>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    b.isPaid
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : 'bg-amber-100 text-amber-700'
-                  }`}
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${b.isPaid
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-amber-100 text-amber-700'
+                    }`}
                 >
                   {b.isPaid ? 'PAID ✓' : 'UNPAID'}
                 </span>

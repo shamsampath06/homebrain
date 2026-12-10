@@ -474,7 +474,7 @@ export const CleanChatMessage: React.FC<CleanChatMessageProps> = ({
                     className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 transition-colors ${
                       matchedG.isPurchased
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                        : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {matchedG.isPurchased ? 'Bought ✓' : 'Bought?'}
@@ -740,7 +740,7 @@ export const CleanChatMessage: React.FC<CleanChatMessageProps> = ({
               <button
                 type="button"
                 onClick={() => navigate('document-details', matchedDoc.id)}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center gap-1 transition-colors"
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center gap-1 transition-colors"
               >
                 <Eye className="w-3.5 h-3.5" /> View
               </button>

@@ -325,7 +325,7 @@ export const MultimodalVisionModal: React.FC<MultimodalVisionModalProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all ${
               scanMode === 'receipt'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Receipt className="w-3.5 h-3.5" /> 🧾 Bills & Receipts
@@ -335,7 +335,7 @@ export const MultimodalVisionModal: React.FC<MultimodalVisionModalProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all ${
               scanMode === 'prescription'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Pill className="w-3.5 h-3.5" /> 🩺 Doctor Prescription
@@ -345,7 +345,7 @@ export const MultimodalVisionModal: React.FC<MultimodalVisionModalProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all ${
               scanMode === 'pantry'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <Refrigerator className="w-3.5 h-3.5" /> 🥦 Fridge & Pantry
@@ -355,7 +355,7 @@ export const MultimodalVisionModal: React.FC<MultimodalVisionModalProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all ${
               scanMode === 'document'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <FileText className="w-3.5 h-3.5" /> 📄 ID & Documents

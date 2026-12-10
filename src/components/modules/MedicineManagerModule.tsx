@@ -159,7 +159,7 @@ export const MedicineManagerScreen: React.FC = () => {
               })()}
               <button
                 onClick={() => logMedicineStatus(med.id, 'Missed')}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-semibold"
+                className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 text-xs font-semibold"
               >
                 Mark Missed
               </button>

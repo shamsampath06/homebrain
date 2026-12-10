@@ -5780,7 +5780,7 @@ function prepareDbPayload(dbTable, familyId, item) {
     out.category = out.category || "General";
     out.members_involved = Array.isArray(out.members_involved) ? out.members_involved : ["Family"];
     out.reminder = out.reminder !== void 0 ? Boolean(out.reminder) : true;
-    out.recurring = out.recurring || "None";
+    out.recurring = out.recurring && String(out.recurring) !== "undefined" ? out.recurring : "None";
     out.is_personal = Boolean(out.is_personal);
   } else if (dbTable === "reminders") {
     out.title = out.title || "Reminder";
@@ -5791,10 +5791,10 @@ function prepareDbPayload(dbTable, familyId, item) {
     out.is_personal = Boolean(out.is_personal);
     if (out.date_time) {
       const s = String(out.date_time).trim();
-      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) {
-        out.date_time = `${s.replace(" ", "T")}:00Z`;
+      if (/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}$/.test(s)) {
+        out.date_time = `${s.replace(" ", "T")}:00+05:30`;
       } else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-        out.date_time = `${s}T09:00:00Z`;
+        out.date_time = `${s}T09:00:00+05:30`;
       }
     } else {
       out.date_time = (/* @__PURE__ */ new Date()).toISOString();
@@ -5913,11 +5913,30 @@ async function patchTableRowDb(table, familyId, id, patch) {
     if (sk === "id" || sk === "family_id") continue;
     body[sk] = v;
   }
+  for (const fk of ["user_id", "assigned_member_id", "grocery_id", "medicine_id", "session_id", "initiated_by", "recipient_user_id"]) {
+    if (fk in body && body[fk] !== null && !UUID_REGEX.test(String(body[fk]))) {
+      delete body[fk];
+    }
+  }
+  for (const nullableDate of ["expiry_date", "end_date", "paid_date", "birthday"]) {
+    if (body[nullableDate] === "") body[nullableDate] = null;
+  }
+  for (const reqDate of ["date", "due_date", "start_date", "upload_date"]) {
+    if (body[reqDate] === "") delete body[reqDate];
+  }
+  if (dbTable === "events" && "recurring" in body) {
+    body.recurring = body.recurring && String(body.recurring) !== "undefined" ? body.recurring : "None";
+  }
   if (dbTable === "reminders" && body.date_time) {
     const s = String(body.date_time).trim();
-    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) {
-      body.date_time = `${s.replace(" ", "T")}:00Z`;
+    if (/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}$/.test(s)) {
+      body.date_time = `${s.replace(" ", "T")}:00+05:30`;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      body.date_time = `${s}T09:00:00+05:30`;
     }
+  }
+  if (Object.keys(body).length === 0) {
+    return camelizeRow(existing);
   }
   for (let attempt = 0; attempt < 10; attempt++) {
     const { data, error } = await admin.from(dbTable).update(body).eq("family_id", safeFamId).eq("id", safeId).select("*").single();
@@ -6027,6 +6046,37 @@ async function joinHouseholdDb(user, inviteCode, relation = "Member", role = "Me
     relation,
     role: safeRole(role)
   };
+}
+async function updateUserProfileDb(userId, familyId, patch) {
+  if (!isSupabaseBackendReady() || !UUID_REGEX.test(userId)) {
+    return { id: userId, ...patch };
+  }
+  const admin = getSupabaseAdmin();
+  const safeFamId = ensureUuid(familyId, PRIMARY_HOUSEHOLD_ID);
+  const clean = sanitizeForPg(patch || {});
+  const profilePatch = { updated_at: (/* @__PURE__ */ new Date()).toISOString() };
+  if (typeof clean.name === "string" && clean.name.trim()) profilePatch.name = clean.name.trim();
+  if (typeof clean.relation === "string") profilePatch.relation = clean.relation.trim();
+  if (typeof clean.phone === "string") profilePatch.phone = clean.phone.trim();
+  if (typeof clean.avatar === "string" || typeof clean.avatarUrl === "string" || typeof clean.avatar_url === "string") {
+    profilePatch.avatar_url = clean.avatar || clean.avatarUrl || clean.avatar_url;
+  }
+  if (typeof clean.familyName === "string" && clean.familyName.trim()) {
+    profilePatch.family_name = clean.familyName.trim();
+  }
+  const { data, error } = await admin.from("profiles").update(profilePatch).eq("id", userId).select("*").maybeSingle();
+  if (error) {
+    throw new Error(`Supabase profile update failed: ${error.message}`);
+  }
+  const memberSync = {};
+  if (profilePatch.name) memberSync.name = profilePatch.name;
+  if (profilePatch.relation) memberSync.relation = profilePatch.relation;
+  if (typeof profilePatch.phone === "string") memberSync.phone = profilePatch.phone;
+  if (profilePatch.avatar_url) memberSync.avatar = profilePatch.avatar_url;
+  if (Object.keys(memberSync).length > 0) {
+    await admin.from("family_members").update(memberSync).eq("family_id", safeFamId).eq("user_id", userId);
+  }
+  return data ? camelizeRow(data) : { id: userId, ...patch };
 }
 async function updateMemberRoleDb(familyId, memberId, newRole) {
   const admin = getSupabaseAdmin();
@@ -7255,6 +7305,12 @@ app.post("/api/family/item", authenticateUser, async (req, res) => {
   const item = { ...rawItem };
   const normTable = normalizeTableName(table);
   try {
+    if (String(table).trim().toLowerCase() === "profiles") {
+      const saved2 = await updateUserProfileDb(user.id, safeFamilyId, item);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ success: true, item: saved2 });
+      return;
+    }
     if (normTable === "documents" && typeof item.fileUrl === "string" && item.fileUrl.startsWith("data:") && item.fileUrl.length > 2e5) {
       res.status(413).json({ error: "Document file must be stored in private Supabase Storage instead of inline base64." });
       return;

@@ -186,14 +186,14 @@ export const DashboardScreen: React.FC = () => {
           </div>
 
           {/* Emergency SOS Quick Network Action */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white text-slate-900 shadow-card flex flex-col sm:flex-row items-center justify-between gap-4 border border-rose-200">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#111827] text-slate-900 dark:text-white shadow-card flex flex-col sm:flex-row items-center justify-between gap-4 border border-rose-200 dark:border-rose-900/60">
             <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-100">
-                <ShieldAlert className="w-6 h-6 text-rose-600 animate-pulse" />
+              <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-100 dark:border-rose-900/60">
+                <ShieldAlert className="w-6 h-6 text-rose-600 dark:text-rose-400 animate-pulse" />
               </div>
               <div>
-                <h3 className="font-extrabold text-base">Emergency SOS Network</h3>
-                <p className="text-xs text-slate-600">Broadcast instant live GPS coordinates & high-priority emergency alerts to all family contacts</p>
+                <h3 className="font-extrabold text-base text-slate-900 dark:text-white">Emergency SOS Network</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400">Broadcast instant live GPS coordinates & high-priority emergency alerts to all family contacts</p>
               </div>
             </div>
             <button

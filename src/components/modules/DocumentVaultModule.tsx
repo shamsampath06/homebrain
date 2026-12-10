@@ -294,7 +294,7 @@ export const DocumentVaultScreen: React.FC = () => {
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
               spaceFilter === 'all'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             All Documents
@@ -304,7 +304,7 @@ export const DocumentVaultScreen: React.FC = () => {
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
               spaceFilter === 'shared'
                 ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             👨‍👩‍👧‍👦 Shared Family Vault
@@ -314,7 +314,7 @@ export const DocumentVaultScreen: React.FC = () => {
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
               spaceFilter === 'personal'
                 ? 'bg-amber-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             🔒 My Private Vault
@@ -335,7 +335,7 @@ export const DocumentVaultScreen: React.FC = () => {
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
               selectedCategory === cat
                 ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
             }`}
           >
             {cat}
@@ -906,7 +906,7 @@ export const DocumentDetailsModal: React.FC = () => {
                 <textarea value={description} onChange={event => setDescription(event.target.value)} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-900 px-3 py-2 text-sm" rows={3} />
               </div>
               <div className="flex gap-2 justify-end pt-2">
-                <button type="button" onClick={() => setEditing(false)} className="text-xs px-3 py-2 rounded-xl text-slate-600 hover:bg-slate-100">Cancel</button>
+                <button type="button" onClick={() => setEditing(false)} className="text-xs px-3 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">Cancel</button>
                 <button className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-md">Save Changes</button>
               </div>
             </form>
@@ -914,7 +914,7 @@ export const DocumentDetailsModal: React.FC = () => {
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">{doc.title}</h2>
           )}
 
-          {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
+          {error && <p className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">{error}</p>}
 
           {/* Expiry Warning Callout */}
           {doc.expiryDate && (
@@ -1015,7 +1015,7 @@ export const DocumentDetailsModal: React.FC = () => {
             <button
               type="button"
               onClick={handleAskAI}
-              className="px-3.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1.5 hover:bg-purple-100 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1.5 hover:bg-purple-100 dark:hover:bg-purple-900/70 transition-colors"
             >
               <Bot className="w-3.5 h-3.5" /> Ask HomeBrain AI
             </button>
@@ -1024,7 +1024,7 @@ export const DocumentDetailsModal: React.FC = () => {
               type="button"
               disabled={isOpening}
               onClick={handleDownload}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+              className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 shadow-sm"
             >
               <Download className="w-3.5 h-3.5" /> Download
             </button>

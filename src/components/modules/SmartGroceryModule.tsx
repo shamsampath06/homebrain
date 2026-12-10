@@ -35,7 +35,7 @@ export const GroceryCard: React.FC = () => {
             <div
               key={item.id}
               onClick={() => toggleGroceryPurchased(item.id)}
-              className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-700/40 hover:bg-slate-100 transition-colors cursor-pointer flex items-center justify-between"
+              className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-700/40 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center justify-between"
             >
               <div className="flex items-center gap-2.5">
                 {item.isPurchased ? (
@@ -140,7 +140,7 @@ export const GroceryListScreen: React.FC = () => {
           className={`pb-3 px-4 text-sm font-semibold border-b-2 transition-all ${
             activeTab === 'pending'
               ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
           }`}
         >
           Pending Items ({pendingItems.length})
@@ -150,7 +150,7 @@ export const GroceryListScreen: React.FC = () => {
           className={`pb-3 px-4 text-sm font-semibold border-b-2 transition-all ${
             activeTab === 'purchased'
               ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
           }`}
         >
           Recently Purchased ({purchasedItems.length})

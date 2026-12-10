@@ -1345,7 +1345,7 @@ export const HomeBrainProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [emergencySessions, setEmergencySessions] = useState<EmergencySession[]>([]);
   const [emergencyNotifications, setEmergencyNotifications] = useState<EmergencyNotification[]>([]);
   const emergencySession = emergencySessions.find(session => session.status === 'active')
-    || [...emergencySessions].sort((a, b) => b.lastLocationAt.localeCompare(a.lastLocationAt))[0]
+    || [...emergencySessions].sort((a, b) => (b.lastLocationAt || '').localeCompare(a.lastLocationAt || ''))[0]
     || null;
 
   const addEmergencyContact = (contact: Omit<EmergencyContact, 'id'>) => {

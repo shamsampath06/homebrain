@@ -33,7 +33,7 @@ export const ProfileSettingsShell: React.FC = () => {
           onClick={() => setCurrentTab('profile')}
           className={`pb-3 px-5 text-sm font-semibold border-b-2 flex items-center gap-2 transition-all ${currentTab === 'profile'
             ? 'border-brand-600 text-brand-600 dark:text-brand-400'
-            : 'border-transparent text-slate-500 hover:text-slate-700'
+            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           <User className="w-4 h-4" /> User Profile
@@ -42,7 +42,7 @@ export const ProfileSettingsShell: React.FC = () => {
           onClick={() => setCurrentTab('members')}
           className={`pb-3 px-5 text-sm font-semibold border-b-2 flex items-center gap-2 transition-all ${currentTab === 'members'
             ? 'border-brand-600 text-brand-600 dark:text-brand-400'
-            : 'border-transparent text-slate-500 hover:text-slate-700'
+            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           <Users className="w-4 h-4" /> Family Members
@@ -51,7 +51,7 @@ export const ProfileSettingsShell: React.FC = () => {
           onClick={() => setCurrentTab('settings')}
           className={`pb-3 px-5 text-sm font-semibold border-b-2 flex items-center gap-2 transition-all ${currentTab === 'settings'
             ? 'border-brand-600 text-brand-600 dark:text-brand-400'
-            : 'border-transparent text-slate-500 hover:text-slate-700'
+            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           <Settings className="w-4 h-4" /> Preferences
@@ -60,7 +60,7 @@ export const ProfileSettingsShell: React.FC = () => {
           onClick={() => setCurrentTab('privacy')}
           className={`pb-3 px-5 text-sm font-semibold border-b-2 flex items-center gap-2 transition-all ${currentTab === 'privacy'
             ? 'border-brand-600 text-brand-600 dark:text-brand-400'
-            : 'border-transparent text-slate-500 hover:text-slate-700'
+            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           <Shield className="w-4 h-4" /> Privacy & Security
@@ -69,7 +69,7 @@ export const ProfileSettingsShell: React.FC = () => {
           onClick={() => setCurrentTab('demo')}
           className={`pb-3 px-5 text-sm font-semibold border-b-2 flex items-center gap-2 transition-all ${currentTab === 'demo'
             ? 'border-purple-600 text-purple-600 dark:text-purple-400'
-            : 'border-transparent text-slate-500 hover:text-slate-700'
+            : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
         >
           <Sparkles className="w-4 h-4 text-purple-500" /> Demo Family Data
@@ -280,21 +280,21 @@ const FamilyMembersPanel: React.FC = () => {
               required
               value={name}
               onChange={e => setName(e.target.value)}
-              className="px-3 py-2 rounded-xl border text-xs"
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs"
             />
-            <input type="email" placeholder="Email (optional)" value={email} onChange={e => setEmail(e.target.value)} className="px-3 py-2 rounded-xl border text-xs" />
-            <input type="tel" placeholder="Phone (optional)" value={phone} onChange={e => setPhone(e.target.value)} className="px-3 py-2 rounded-xl border text-xs" />
+            <input type="email" placeholder="Email (optional)" value={email} onChange={e => setEmail(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs" />
+            <input type="tel" placeholder="Phone (optional)" value={phone} onChange={e => setPhone(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs" />
             <input
               type="text"
               placeholder="Relation (e.g. Uncle, Son)"
               required
               value={relation}
               onChange={e => setRelation(e.target.value)}
-              className="px-3 py-2 rounded-xl border text-xs"
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <select value={role} onChange={e => setRole(e.target.value as UserRole)} className="px-3 py-2 rounded-xl border text-xs">
+            <select value={role} onChange={e => setRole(e.target.value as UserRole)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs">
               <option value="Parent">Parent</option>
               <option value="Senior">Senior / Elder</option>
               <option value="Child">Child / Teen</option>
@@ -698,7 +698,7 @@ const PrivacySecurityPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => void signOut()}
-          className="flex items-center gap-2 rounded-xl border border-rose-200 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50"
+          className="flex items-center gap-2 rounded-xl border border-rose-200 dark:border-rose-800 px-4 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
         >
           <LogOut className="w-4 h-4" /> Sign out
         </button>

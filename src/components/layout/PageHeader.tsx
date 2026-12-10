@@ -46,23 +46,23 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     <div className="mb-6 space-y-3">
       {/* Breadcrumb row & Back button */}
       <div className="flex items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-1.5 flex-wrap text-slate-500">
+        <div className="flex items-center gap-1.5 flex-wrap text-slate-500 dark:text-slate-400">
           {showBack && (
             <button
               onClick={handleBack}
-              className="mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-800 font-bold transition-all border border-[#eadfbe] shadow-sm hover:scale-105"
+              className="mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#141C2E] hover:bg-brand-50 dark:hover:bg-[#1A243B] text-slate-700 dark:text-slate-200 hover:text-brand-800 dark:hover:text-white font-bold transition-all border border-[#eadfbe] dark:border-white/10 shadow-sm hover:scale-105"
               title="Return to previous screen"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-brand-600" />
+              <ArrowLeft className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
               <span>Back</span>
             </button>
           )}
 
           <button
             onClick={() => handleBreadcrumbClick('dashboard', 'none')}
-            className="hover:text-brand-700 flex items-center gap-1 text-slate-500"
+            className="hover:text-brand-700 dark:hover:text-brand-300 flex items-center gap-1 text-slate-500 dark:text-slate-400"
           >
-            <Home className="w-3.5 h-3.5 text-brand-600" />
+            <Home className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
             <span className="hidden sm:inline font-mono">Home</span>
           </button>
 
@@ -70,15 +70,15 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
             const isLast = idx === breadcrumbs.length - 1;
             return (
               <React.Fragment key={idx}>
-                <ChevronRight className="w-3 h-3 text-slate-500 shrink-0" />
+                <ChevronRight className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
                 {isLast ? (
-                  <span className="font-bold text-slate-800 truncate max-w-[180px] sm:max-w-xs font-mono">
+                  <span className="font-bold text-slate-800 dark:text-slate-100 truncate max-w-[180px] sm:max-w-xs font-mono">
                     {crumb.label}
                   </span>
                 ) : (
                   <button
                     onClick={() => handleBreadcrumbClick(crumb.tab, crumb.sub)}
-                    className="hover:text-brand-700 truncate max-w-[120px] sm:max-w-xs text-slate-500"
+                    className="hover:text-brand-700 dark:hover:text-brand-300 truncate max-w-[120px] sm:max-w-xs text-slate-500 dark:text-slate-400"
                   >
                     {crumb.label}
                   </button>
@@ -92,13 +92,13 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       </div>
 
       {/* Main Title & Action Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#eadfbe]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-[#eadfbe] dark:border-slate-800">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2 font-mono">
+          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2 font-mono">
             {title}
           </h1>
           {subtitle && (
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
               {subtitle}
             </p>
           )}

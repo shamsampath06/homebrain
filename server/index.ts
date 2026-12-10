@@ -23,6 +23,7 @@ import {
   deleteTableRowDb,
   syncLinkedEventRemindersDb,
   joinHouseholdDb,
+  updateUserProfileDb,
   updateMemberRoleDb,
   createSignedDocumentUrlDb,
   uploadDocumentBufferDb,
@@ -1449,6 +1450,13 @@ app.post('/api/family/item', authenticateUser, async (req: Request, res: Respons
   const normTable = normalizeTableName(table);
 
   try {
+    if (String(table).trim().toLowerCase() === 'profiles') {
+      const saved = await updateUserProfileDb(user.id, safeFamilyId, item);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ success: true, item: saved });
+      return;
+    }
+
     if (normTable === 'documents' && typeof item.fileUrl === 'string' && item.fileUrl.startsWith('data:') && item.fileUrl.length > 200000) {
       res.status(413).json({ error: 'Document file must be stored in private Supabase Storage instead of inline base64.' });
       return;

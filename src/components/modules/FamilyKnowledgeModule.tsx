@@ -241,7 +241,7 @@ export const FamilyKnowledgeScreen: React.FC = () => {
             </label>
           </div>
         </div>
-        {fileError && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{fileError}</p>}
+        {fileError && <p className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">{fileError}</p>}
         {folderPath && <button type="button" onClick={() => setFolderPath(folderPath.split('/').slice(0, -1).join('/'))} className="text-xs text-purple-600 hover:underline">← Back</button>}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {visibleFiles.map(file => (

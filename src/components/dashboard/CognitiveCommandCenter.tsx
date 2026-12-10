@@ -200,10 +200,10 @@ Standard Single-Doc RAG        & 78.4\\% & 14.1\\% & 0.741 & Unenforced \\\\
   return (
     <div className="space-y-6">
       {/* 1. Header & Live Telemetry Bar */}
-      <div className="p-6 rounded-3xl bg-white text-slate-900 shadow-card border border-[#eadfbe] relative overflow-hidden">
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 shadow-card border border-[#eadfbe] dark:border-slate-800 relative overflow-hidden">
         {/* Glow ambient background */}
-        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-72 h-72 bg-gradient-to-br from-brand-200/45 via-amber-100/35 to-transparent rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-60 h-60 bg-brand-100/40 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-72 h-72 bg-gradient-to-br from-brand-200/45 via-amber-100/35 to-transparent dark:from-brand-500/15 dark:via-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-60 h-60 bg-brand-100/40 dark:bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -211,19 +211,19 @@ Standard Single-Doc RAG        & 78.4\\% & 14.1\\% & 0.741 & Unenforced \\\\
               <img src="/homebrain-logo.jpg" alt="HomeBrain Logo" className="w-full h-full object-cover" />
             </div>
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-800 border border-brand-200 text-[10px] font-mono uppercase tracking-widest font-bold flex items-center gap-1.5">
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/70 text-brand-800 dark:text-brand-300 border border-brand-200 dark:border-brand-800 text-[10px] font-mono uppercase tracking-widest font-bold flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
                   HomeBrain OS v2.0 • Telemetry Active
                 </span>
-                <span className="text-[10px] font-mono text-slate-500">
+                <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                   Database Synchronization: Live
                 </span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2">
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
                 Autonomous Cognitive Command Center
               </h2>
-              <p className="text-xs text-slate-600 max-w-2xl mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl mt-0.5">
                 Live neural multi-pipeline synthesis cross-referencing clinical schedules, financial burn rates, predictive restock velocity, and household entity graphs.
               </p>
             </div>
@@ -233,10 +233,10 @@ Standard Single-Doc RAG        & 78.4\\% & 14.1\\% & 0.741 & Unenforced \\\\
             <button
               onClick={handleManualRefresh}
               disabled={isRefreshing}
-              className="px-3.5 py-2 rounded-2xl bg-[#fffdf7] hover:bg-brand-50 border border-[#eadfbe] text-xs font-semibold text-slate-700 flex items-center gap-2 transition-all"
+              className="px-3.5 py-2 rounded-2xl bg-[#fffdf7] dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-slate-700 border border-[#eadfbe] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2 transition-all"
               title="Resynchronize Telemetry"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-brand-600 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-brand-600 dark:text-brand-400 ${isRefreshing ? 'animate-spin' : ''}`} />
               <span>{isRefreshing ? 'Syncing...' : 'Sync Telemetry'}</span>
             </button>
             <button
@@ -250,51 +250,51 @@ Standard Single-Doc RAG        & 78.4\\% & 14.1\\% & 0.741 & Unenforced \\\\
         </div>
 
         {/* Real-time Synapse Counters */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 mt-6 pt-5 border-t border-[#eadfbe]">
-          <div className="p-3 rounded-2xl bg-[#fffdf7] border border-[#eee3c5]">
-          <p className="text-[10px] font-mono text-slate-500 uppercase">Family Members</p>
-          <p className="text-lg font-black text-slate-900 font-mono mt-0.5">{membersWithData.length} Profiles</p>
-          <span className="text-[9px] text-emerald-700 font-semibold flex items-center gap-0.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 mt-6 pt-5 border-t border-[#eadfbe] dark:border-slate-800">
+          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
+          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Family Members</p>
+          <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{membersWithData.length} Profiles</p>
+          <span className="text-[9px] text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-0.5">
               <CheckCircle2 className="w-2.5 h-2.5" /> Connected Entities
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#fffdf7] border border-[#eee3c5]">
-            <p className="text-[10px] font-mono text-slate-500 uppercase">Events & Tasks</p>
-            <p className="text-lg font-black text-slate-900 font-mono mt-0.5">{events.length + reminders.length} Total</p>
-            <span className="text-[9px] text-brand-700 font-semibold flex items-center gap-0.5">
+          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
+            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Events & Tasks</p>
+            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{events.length + reminders.length} Total</p>
+            <span className="text-[9px] text-brand-700 dark:text-brand-400 font-semibold flex items-center gap-0.5">
               <Clock className="w-2.5 h-2.5" /> Calendar & Chores
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#fffdf7] border border-[#eee3c5]">
-            <p className="text-[10px] font-mono text-slate-500 uppercase">Clinical Doses</p>
-            <p className="text-lg font-black text-slate-900 font-mono mt-0.5">{medicines.length} Prescriptions</p>
-            <span className={`text-[9px] font-semibold ${adherenceMetrics.score >= 80 ? 'text-emerald-700' : 'text-amber-700'}`}>
+          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
+            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Clinical Doses</p>
+            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{medicines.length} Prescriptions</p>
+            <span className={`text-[9px] font-semibold ${adherenceMetrics.score >= 80 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
               {adherenceMetrics.score}% Adherence
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#fffdf7] border border-[#eee3c5]">
-            <p className="text-[10px] font-mono text-slate-500 uppercase">Burn Rate</p>
-            <p className="text-lg font-black text-slate-900 font-mono mt-0.5">{formatINR(financialMetrics.burnRate)}</p>
-            <span className="text-[9px] text-slate-600 font-semibold">
+          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
+            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Burn Rate</p>
+            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{formatINR(financialMetrics.burnRate)}</p>
+            <span className="text-[9px] text-slate-600 dark:text-slate-400 font-semibold">
               {financialMetrics.unpaidCount} Pending Bills
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#fffdf7] border border-[#eee3c5]">
-            <p className="text-[10px] font-mono text-slate-500 uppercase">Pantry Urgency</p>
-            <p className="text-lg font-black text-slate-900 font-mono mt-0.5">{groceryVelocity.pendingCount} Items</p>
-            <span className={`text-[9px] font-semibold ${groceryVelocity.pendingCount > 5 ? 'text-amber-700' : 'text-emerald-700'}`}>
+          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
+            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Pantry Urgency</p>
+            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{groceryVelocity.pendingCount} Items</p>
+            <span className={`text-[9px] font-semibold ${groceryVelocity.pendingCount > 5 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
               {groceryVelocity.depletionRatio}% Depleted
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#fffdf7] border border-[#eee3c5]">
-            <p className="text-[10px] font-mono text-slate-500 uppercase">Vault Records</p>
-            <p className="text-lg font-black text-slate-900 font-mono mt-0.5">{documents.length} Files</p>
-            <span className="text-[9px] text-purple-700 font-semibold">
+          <div className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/70 border border-[#eee3c5] dark:border-slate-700/70">
+            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase">Vault Records</p>
+            <p className="text-lg font-black text-slate-900 dark:text-white font-mono mt-0.5">{documents.length} Files</p>
+            <span className="text-[9px] text-purple-700 dark:text-purple-400 font-semibold">
               Indexed OCR / Text
             </span>
           </div>
@@ -1436,48 +1436,48 @@ Standard Single-Doc RAG        & 78.4\\% & 14.1\\% & 0.741 & Unenforced \\\\
       </div>
 
       {/* 4. One-Click Cognitive Action Prompts */}
-      <div className="p-5 rounded-3xl bg-white text-slate-900 rounded-3xl border border-[#eadfbe] shadow-card space-y-3">
+      <div className="p-5 rounded-3xl bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 border border-[#eadfbe] dark:border-slate-800 shadow-card space-y-3">
         <div className="flex items-center gap-2">
-          <Zap className="w-5 h-5 text-brand-600" />
-          <h3 className="font-extrabold text-sm uppercase tracking-wide">
+          <Zap className="w-5 h-5 text-brand-600 dark:text-brand-400" />
+          <h3 className="font-extrabold text-sm uppercase tracking-wide text-slate-900 dark:text-white">
             Autonomous Multi-Agent Quick Executions
           </h3>
         </div>
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-slate-600 dark:text-slate-400">
           Trigger autonomous agents to cross-examine household records, execute mutations, or analyze compliance in one click.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
           <button
             onClick={() => handleQuickCognitiveQuery('Analyze household clinical compliance and identify any missed doses for today')}
-            className="p-3 rounded-2xl bg-[#fffdf7] hover:bg-brand-50 border border-[#eee3c5] text-left transition-all text-xs font-semibold text-slate-800"
+            className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/80 hover:bg-brand-50 dark:hover:bg-slate-700 border border-[#eee3c5] dark:border-slate-700 text-left transition-all text-xs font-semibold text-slate-800 dark:text-slate-100"
           >
             💊 Audit Clinical Adherence
-            <p className="text-[10px] text-slate-500 font-normal mt-0.5">Check missed doses & schedules</p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-normal mt-0.5">Check missed doses & schedules</p>
           </button>
 
           <button
             onClick={() => handleQuickCognitiveQuery('Audit monthly household burn rate, expenses vs upcoming bills, and calculate savings')}
-            className="p-3 rounded-2xl bg-[#fffdf7] hover:bg-brand-50 border border-[#eee3c5] text-left transition-all text-xs font-semibold text-slate-800"
+            className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/80 hover:bg-brand-50 dark:hover:bg-slate-700 border border-[#eee3c5] dark:border-slate-700 text-left transition-all text-xs font-semibold text-slate-800 dark:text-slate-100"
           >
             💳 Financial Burn Rate Audit
-            <p className="text-[10px] text-slate-500 font-normal mt-0.5">Expense velocity & unpaid bills</p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-normal mt-0.5">Expense velocity & unpaid bills</p>
           </button>
 
           <button
             onClick={() => handleQuickCognitiveQuery('Predict grocery restock dates and list items that are currently depleted')}
-            className="p-3 rounded-2xl bg-[#fffdf7] hover:bg-brand-50 border border-[#eee3c5] text-left transition-all text-xs font-semibold text-slate-800"
+            className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/80 hover:bg-brand-50 dark:hover:bg-slate-700 border border-[#eee3c5] dark:border-slate-700 text-left transition-all text-xs font-semibold text-slate-800 dark:text-slate-100"
           >
             🛒 Generate Restock Matrix
-            <p className="text-[10px] text-slate-500 font-normal mt-0.5">Pantry depletion velocity</p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-normal mt-0.5">Pantry depletion velocity</p>
           </button>
 
           <button
             onClick={() => handleQuickCognitiveQuery('Check for critical allergies or health warnings across all family records')}
-            className="p-3 rounded-2xl bg-[#fffdf7] hover:bg-brand-50 border border-[#eee3c5] text-left transition-all text-xs font-semibold text-slate-800"
+            className="p-3 rounded-2xl bg-[#fffdf7] dark:bg-slate-800/80 hover:bg-brand-50 dark:hover:bg-slate-700 border border-[#eee3c5] dark:border-slate-700 text-left transition-all text-xs font-semibold text-slate-800 dark:text-slate-100"
           >
             ⚠️ Medical Safety Audit
-            <p className="text-[10px] text-slate-500 font-normal mt-0.5">Scan allergies & emergency rules</p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-normal mt-0.5">Scan allergies & emergency rules</p>
           </button>
         </div>
       </div>

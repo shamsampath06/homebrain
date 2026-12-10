@@ -38,7 +38,7 @@ export const RemindersScreen: React.FC = () => {
     return !reminder.isPersonal || isMine;
   });
 
-  const sorted = [...filteredReminders].sort((a, b) => a.dateTime.localeCompare(b.dateTime));
+  const sorted = [...filteredReminders].sort((a, b) => (a.dateTime || '').localeCompare(b.dateTime || ''));
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">
@@ -62,7 +62,7 @@ export const RemindersScreen: React.FC = () => {
           className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
             spaceFilter === 'all'
               ? 'bg-brand-600 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           All Tasks
@@ -72,7 +72,7 @@ export const RemindersScreen: React.FC = () => {
           className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
             spaceFilter === 'shared'
               ? 'bg-brand-600 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           👨‍👩‍👧‍👦 Shared Family
@@ -82,7 +82,7 @@ export const RemindersScreen: React.FC = () => {
           className={`py-1.5 px-3.5 rounded-xl text-xs font-bold transition-all ${
             spaceFilter === 'personal'
               ? 'bg-brand-600 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           🔒 Private to Me
@@ -90,7 +90,7 @@ export const RemindersScreen: React.FC = () => {
       </div>
 
       {sorted.length === 0 ? (
-        <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
           No reminders recorded in this space yet.
         </div>
       ) : (
@@ -100,14 +100,13 @@ export const RemindersScreen: React.FC = () => {
             return (
               <div
                 key={reminder.id}
-                className="rounded-2xl border bg-white dark:bg-slate-800 p-4 flex items-center justify-between"
+                className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 flex items-center justify-between"
               >
                 <div>
                   <div className="flex items-center gap-2">
                     <p
-                      className={`font-semibold text-sm ${
-                        reminder.completed ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'
-                      }`}
+                      className={`font-semibold text-sm ${reminder.completed ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'
+                        }`}
                     >
                       {reminder.title}
                     </p>
@@ -189,15 +188,15 @@ export const ReminderForm: React.FC = () => {
       />
       <div className="rounded-3xl bg-white dark:bg-slate-800 p-6 sm:p-8 shadow-xl border border-slate-200 dark:border-slate-700">
         <form onSubmit={submit} className="space-y-3">
-          <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Reminder title" className="w-full rounded-xl border px-3 py-2 text-sm" />
-          <input required type="datetime-local" value={dateTime} onChange={e => setDateTime(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm" />
-          <select value={category} onChange={e => setCategory(e.target.value as ReminderItem['category'])} className="w-full rounded-xl border px-3 py-2 text-sm">
+          <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Reminder title" className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-3 py-2 text-sm" />
+          <input required type="datetime-local" value={dateTime} onChange={e => setDateTime(e.target.value)} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-3 py-2 text-sm" />
+          <select value={category} onChange={e => setCategory(e.target.value as ReminderItem['category'])} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-3 py-2 text-sm">
             {['Birthday', 'Medicine', 'Appointment', 'Bill', 'Grocery', 'General'].map(value => <option key={value}>{value}</option>)}
           </select>
-          <select value={assignedMemberName} onChange={e => setAssignedMemberName(e.target.value)} className="w-full rounded-xl border px-3 py-2 text-sm">
+          <select value={assignedMemberName} onChange={e => setAssignedMemberName(e.target.value)} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-3 py-2 text-sm">
             {assignees.map(member => <option key={member.id} value={member.name}>{member.name}{member.id === currentUser.id ? ' (Me)' : ''}</option>)}
           </select>
-          <select value={priority} onChange={e => setPriority(e.target.value as ReminderItem['priority'])} className="w-full rounded-xl border px-3 py-2 text-sm">
+          <select value={priority} onChange={e => setPriority(e.target.value as ReminderItem['priority'])} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-3 py-2 text-sm">
             {['High', 'Medium', 'Low'].map(value => <option key={value}>{value}</option>)}
           </select>
 
@@ -212,7 +211,7 @@ export const ReminderForm: React.FC = () => {
           </label>
 
           <div className="flex justify-end gap-2 pt-3">
-            <button type="button" onClick={() => setActiveSubScreen('reminders')} className="px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+            <button type="button" onClick={() => setActiveSubScreen('reminders')} className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">Cancel</button>
             <button type="submit" className="px-5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold shadow-md">{editing ? 'Save Changes' : 'Create Reminder'}</button>
           </div>
         </form>

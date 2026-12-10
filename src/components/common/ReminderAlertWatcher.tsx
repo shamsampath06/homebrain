@@ -62,7 +62,17 @@ function parseTriggerDate(raw?: string): { ms: number; label: string } | null {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
 
-  // Match "YYYY-MM-DD HH:MM" or "YYYY-MM-DDTHH:MM" (with optional AM/PM)
+  // If explicit timezone offset (Z or ±HH:MM) is present, honor it directly via native Date parser
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const parsedTz = new Date(trimmed);
+    if (!isNaN(parsedTz.getTime())) {
+      const dateStr = `${parsedTz.getFullYear()}-${String(parsedTz.getMonth() + 1).padStart(2, '0')}-${String(parsedTz.getDate()).padStart(2, '0')}`;
+      const hhmm = `${String(parsedTz.getHours()).padStart(2, '0')}:${String(parsedTz.getMinutes()).padStart(2, '0')}`;
+      return { ms: parsedTz.getTime(), label: `${dateStr} at ${formatTime12h(hhmm)}` };
+    }
+  }
+
+  // Match naive local "YYYY-MM-DD HH:MM" or "YYYY-MM-DDTHH:MM" (with optional AM/PM)
   const m = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[T\s]+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i);
   if (m) {
     const year = parseInt(m[1], 10);

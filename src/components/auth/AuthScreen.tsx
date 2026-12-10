@@ -256,7 +256,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center justify-center gap-2">
-              HomeBrain <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30">OS</span>
+              HomeBrain <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-brand-100 dark:bg-brand-500/20 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-500/30">OS</span>
             </h1>
             <p className="text-xs sm:text-sm text-brand-800 dark:text-cyan-300/80 mt-0.5 max-w-xs mx-auto font-medium">
               Multi-User Autonomous Family Management Platform
@@ -300,7 +300,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
         {/* Error Notification Banner */}
         {error && (
-          <div className="p-3.5 rounded-2xl bg-rose-950/80 border border-rose-600/80 text-xs sm:text-sm text-rose-200 flex items-center gap-2.5 shadow-md">
+          <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-600/80 text-xs sm:text-sm text-rose-800 dark:text-rose-200 flex items-center gap-2.5 shadow-md">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0 animate-ping" />
             <span className="font-medium">{error}</span>
           </div>
